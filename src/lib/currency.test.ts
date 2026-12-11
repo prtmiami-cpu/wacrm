@@ -6,12 +6,16 @@ import {
   formatCurrencyShort,
 } from "./currency";
 
+import { APP_FORMAT_LOCALE } from "@/lib/i18n/format-locale";
+
+const groupedAmount = new Intl.NumberFormat(APP_FORMAT_LOCALE, { maximumFractionDigits: 0 }).format(1234);
+
 describe("formatCurrency", () => {
   it("formats whole amounts with no minor units", () => {
     // Use a non-breaking-space-tolerant check: Intl may insert NBSP.
     const out = formatCurrency(1234, "USD");
-    expect(out).toContain("1,234");
-    expect(out).not.toContain(".00");
+    expect(out).toContain(groupedAmount);
+    expect(out).toBe(new Intl.NumberFormat(APP_FORMAT_LOCALE, { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(1234));
   });
 
   it("defaults to USD when no currency is given", () => {
@@ -30,13 +34,13 @@ describe("formatCurrency", () => {
     // Intl is lenient here — it uses the code as the symbol.
     const out = formatCurrency(1234, "ZZZ");
     expect(out).toContain("ZZZ");
-    expect(out).toContain("1,234");
+    expect(out).toContain(groupedAmount);
   });
 
   it("never throws on a structurally invalid code (no DB CHECK on deals.currency)", () => {
     for (const bad of ["United States", "US", "USDD", "12", "u$d"]) {
       expect(() => formatCurrency(1234, bad)).not.toThrow();
-      expect(formatCurrency(1234, bad)).toContain("1,234");
+      expect(formatCurrency(1234, bad)).toContain(groupedAmount);
     }
   });
 
