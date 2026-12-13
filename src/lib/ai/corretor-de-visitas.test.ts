@@ -11,7 +11,7 @@ describe('Corretor de Visitas', () => {
     expect(prompt).toContain('Nunca invente')
     expect(prompt).toContain('não confirme reserva')
     expect(prompt).toContain('Se o cliente pedir para parar')
-    expect(prompt).toContain('não afirme que um follow-up foi agendado')
+    expect(prompt).toContain('nem afirme que um follow-up foi agendado')
   })
   it('preserves human handoff and knowledge grounding', () => {
     const prompt = buildSystemPrompt({ userPrompt: '[CORRETOR_DE_VISITAS]', mode: 'auto_reply', knowledge: ['Terreno: R$ 199 mil'] })
