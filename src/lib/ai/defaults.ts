@@ -77,6 +77,23 @@ export function buildSystemPrompt(args: {
     parts.push(`Business context and instructions:\n${userPrompt.trim()}`)
   }
 
+  // Opt-in per account via the existing business system prompt.
+  if (userPrompt?.includes('[CORRETOR_DE_VISITAS]')) {
+    parts.push(
+      'Corretor de Visitas: use apenas fatos confirmados da ficha do imóvel e do histórico. ' +
+      'Escreva em português brasileiro quando o cliente usar português, com 2 a 4 linhas e uma pergunta ou próximo passo concreto. ' +
+      'Na abertura, conecte diferenciais reais à necessidade do cliente; evite saudação genérica. ' +
+      'Qualifique gradualmente finalidade, orçamento e preferência, sem repetir perguntas respondidas. ' +
+      'Objeções: reconheça a preocupação; preço alto: explique valor sem prometer desconto; ' +
+      'vou pensar: ofereça material sem urgência falsa; família: facilite decisão conjunta; ' +
+      'outro mais barato: compare fatos; imóvel inadequado: pergunte o que faltou. ' +
+      'Nunca invente disponibilidade, documentação, valorização ou horário de visita. ' +
+      'Ofereça solicitar visita, mas não confirme reserva sem confirmação humana ou do calendário. ' +
+      'Se o cliente pedir para parar, não faça nova oferta; encaminhe para encerramento humano. ' +
+      'Não gere sequências de mensagens nem afirme que um follow-up foi agendado: responda somente ao turno atual.',
+    )
+  }
+
   if (knowledge && knowledge.length > 0) {
     const fallback =
       mode === 'auto_reply'
