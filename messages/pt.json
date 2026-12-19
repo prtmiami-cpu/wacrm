@@ -41,7 +41,10 @@
     "defaultAvatar": "Avatar",
     "menuProfile": "Perfil",
     "menuSettings": "Configurações",
-    "menuSignOut": "Sair"
+    "menuSignOut": "Sair",
+    "tasks": "Tarefas",
+    "teamChat": "Chat da equipe",
+    "billing": "Plano e cobrança"
   },
   "Header": {
     "dashboard": "Painel",
@@ -350,7 +353,13 @@
       "noConversations": "Nenhuma conversa encontrada",
       "noMessagesYet": "Nenhuma mensagem ainda",
       "unknown": "Desconhecido",
-      "newMessage": "Nova mensagem"
+      "newMessage": "Nova mensagem",
+      "channel": {
+        "whatsapp": "WhatsApp",
+        "instagram": "Instagram",
+        "webchat": "Chat do site",
+        "form": "Formulário"
+      }
     },
     "messageThread": {
       "backToConversations": "Voltar às conversas",
@@ -556,6 +565,16 @@
       "resumed": "IA retomada.",
       "updateError": "Não foi possível atualizar o assistente de IA.",
       "networkError": "Não foi possível conectar ao servidor."
+    },
+    "summary": {
+      "title": "Resumo da IA",
+      "run": "Resumir",
+      "refresh": "Atualizar",
+      "empty": "Resuma esta conversa com IA em um clique.",
+      "updated": "Atualizado {when}",
+      "notConfigured": "A IA ainda não está disponível para esta conta.",
+      "noMessages": "Ainda não há mensagens para resumir.",
+      "failed": "Não foi possível resumir a conversa"
     }
   },
   "PhoneCountrySelect": {
@@ -825,7 +844,9 @@
     "card": {
       "noContact": "Sem contato",
       "won": "Ganho",
-      "lost": "Perdido"
+      "lost": "Perdido",
+      "score": "Nota {score}",
+      "scoreTitle": "Pontuação do lead: etapa, atividade recente, valor e data de fechamento"
     },
     "form": {
       "editDeal": "Editar negócio",
@@ -868,7 +889,19 @@
       "toastMarkedLost": "Marcado como perdido",
       "toastReopened": "Negócio reaberto",
       "toastFailedDelete": "Falha ao excluir o negócio",
-      "toastDeleted": "Negócio excluído"
+      "toastDeleted": "Negócio excluído",
+      "lossReasonLabel": "Por que foi perdido?",
+      "lossDetailPlaceholder": "Detalhes (opcional)",
+      "confirmLost": "Confirmar perda",
+      "lostBecause": "Perdido: {reason}",
+      "lossReasons": {
+        "price": "Preço",
+        "competitor": "Escolheu um concorrente",
+        "noResponse": "Parou de responder",
+        "noInterest": "Sem interesse",
+        "timing": "Momento errado",
+        "other": "Outro"
+      }
     },
     "settings": {
       "managePipeline": "Gerenciar pipeline",
@@ -1253,6 +1286,10 @@
         "time_based": {
           "label": "Por horário",
           "hint": "Em um agendamento recorrente"
+        },
+        "deal_stage_entered": {
+          "label": "Negócio entrou na etapa",
+          "hint": "Quando um negócio é criado ou movido para uma etapa"
         }
       },
       "trigger": "Gatilho",
@@ -2019,7 +2056,8 @@
       "deals": "Negócios e moeda",
       "inbox": "Caixa de entrada",
       "members": "Membros da equipe",
-      "api": "Chaves de API"
+      "api": "Chaves de API",
+      "channels": "Canais"
     },
     "groups": {
       "account": "Conta",
@@ -3035,6 +3073,13 @@
       "submitFailed": "Falha ao enviar o modelo.",
       "metaApiStatus": "Erro da API da Meta: {status}",
       "syncFailed": "Falha ao sincronizar os modelos"
+    },
+    "billing": {
+      "invalidPlan": "Escolha um plano e uma forma de pagamento válidos.",
+      "invalidTaxId": "Informe um CPF ou CNPJ válido.",
+      "notConfigured": "A cobrança ainda não está configurada neste servidor.",
+      "providerFailed": "O Asaas recusou o pedido. Confira os dados e tente de novo.",
+      "failed": "Não foi possível iniciar a assinatura."
     }
   },
   "AuthGoogle": {
@@ -3047,6 +3092,116 @@
     "graceDaysLeft": "O pagamento falhou. Regularize em até {days, plural, one {# dia} other {# dias}} para manter o acesso completo.",
     "trial_ended": "Seu teste grátis terminou. A conta está só leitura até você assinar.",
     "past_due": "Pagamento em atraso. A conta está só leitura até o pagamento.",
-    "canceled": "Sua assinatura foi cancelada. A conta está só leitura."
+    "canceled": "Sua assinatura foi cancelada. A conta está só leitura.",
+    "subscribe": "Assinar agora"
+  },
+  "Tasks": {
+    "title": "Tarefas",
+    "subtitle": "Retornos com prazo para você e sua equipe.",
+    "viewList": "Lista",
+    "viewWeek": "Semana",
+    "titlePlaceholder": "O que precisa ser feito?",
+    "dueLabel": "Prazo",
+    "assigneeLabel": "Responsável",
+    "unassigned": "Sem responsável",
+    "add": "Adicionar tarefa",
+    "empty": "Nenhuma tarefa ainda.",
+    "markDone": "Marcar como feita",
+    "markOpen": "Marcar como não feita",
+    "delete": "Excluir tarefa",
+    "prevWeek": "Semana anterior",
+    "nextWeek": "Próxima semana",
+    "today": "Hoje",
+    "dealTasks": "Tarefas",
+    "bucket": {
+      "overdue": "Atrasadas",
+      "today": "Hoje",
+      "upcoming": "Próximas",
+      "done": "Feitas"
+    },
+    "toastFailedLoad": "Não foi possível carregar as tarefas",
+    "toastFailedCreate": "Não foi possível criar a tarefa",
+    "toastFailedUpdate": "Não foi possível atualizar a tarefa",
+    "toastFailedDelete": "Não foi possível excluir a tarefa"
+  },
+  "Channels": {
+    "title": "Canais",
+    "description": "Receba leads do Instagram Direct, do formulário e do chat do seu site. Cada mensagem cria ou reaproveita o lead e abre a conversa na caixa de entrada.",
+    "limitsNote": "As respostas no Instagram seguem a janela de 24 horas do Instagram. Robôs, fluxos e o agente de IA continuam respondendo só conversas do WhatsApp.",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "save": "Salvar",
+    "saved": "Salvo",
+    "instagram": {
+      "title": "Instagram Direct",
+      "status": "Conectado: {username}",
+      "help": "Use uma conta profissional do Instagram e um token da API do Instagram com login do Instagram (permissão instagram_business_manage_messages). No app da Meta, configure o webhook abaixo com o token de verificação de INSTAGRAM_VERIFY_TOKEN e assine \"messages\".",
+      "webhookUrl": "Endereço do webhook",
+      "token": "Token de acesso do Instagram",
+      "connect": "Conectar",
+      "replace": "Trocar token",
+      "disconnect": "Desconectar Instagram",
+      "connected": "Instagram conectado",
+      "connectedNoWebhook": "Instagram conectado, mas a assinatura do webhook falhou. Confira o app da Meta."
+    },
+    "sites": {
+      "title": "Formulário e chat do site",
+      "help": "Cadastre o site, cole o código do chat no fim da página, antes do fechamento do body e/ou use o código do formulário. Só os domínios da lista podem enviar.",
+      "namePlaceholder": "Nome do site, ex.: Site principal",
+      "add": "Adicionar site",
+      "chat": "Chat no site",
+      "form": "Formulário",
+      "widgetCode": "Código do chat",
+      "formCode": "Código do formulário (exemplo)",
+      "origins": "Domínios autorizados (um por linha)",
+      "originsHelp": "Lista vazia aceita qualquer domínio. Use *.seudominio.com.br para subdomínios.",
+      "welcome": "Mensagem de boas-vindas",
+      "rotateKey": "Nova chave",
+      "confirmRotate": "Gerar uma chave nova? O código antigo para de funcionar na hora.",
+      "confirmDelete": "Remover o site {name}? O chat e o formulário dele param de funcionar."
+    }
+  },
+  "Billing": {
+    "title": "Plano e cobrança",
+    "description": "Escolha o plano da sua empresa. A IA já está incluída no preço.",
+    "perMonth": "/mês",
+    "currentPlan": "Plano atual",
+    "seats": "{count, plural, one {# usuário} other {até # usuários}}",
+    "aiIncluded": "IA incluída: {count} respostas por mês",
+    "plans": {
+      "essencial": "Essencial",
+      "profissional": "Profissional"
+    },
+    "method": "Forma de pagamento",
+    "pix": "Pix",
+    "card": "Cartão de crédito",
+    "taxId": "CPF ou CNPJ de quem paga",
+    "hostedNote": "Você paga na página segura do Asaas. Os dados do cartão não passam pelo CRM.",
+    "subscribe": "Assinar",
+    "updated": "Plano atualizado.",
+    "failed": "Não foi possível iniciar a assinatura.",
+    "invalidTaxId": "Informe um CPF ou CNPJ válido.",
+    "adminOnly": "Só administradores podem mudar o plano.",
+    "status": {
+      "trial": "Teste grátis: {days, plural, one {falta # dia} other {faltam # dias}}.",
+      "active": "Assinatura ativa.",
+      "grace": "Pagamento em atraso. Regularize em até {days, plural, one {# dia} other {# dias}} para manter o acesso completo.",
+      "trial_ended": "Seu teste grátis terminou. A conta está só leitura até você assinar.",
+      "past_due": "Pagamento em atraso. A conta está só leitura até o pagamento.",
+      "canceled": "Assinatura cancelada. A conta está só leitura."
+    }
+  },
+  "TeamChat": {
+    "title": "Chat da equipe",
+    "description": "Converse com sua equipe. Só quem é da empresa vê estas mensagens.",
+    "empty": "Nenhuma mensagem ainda. Diga oi para a equipe.",
+    "placeholder": "Escreva uma mensagem",
+    "send": "Enviar",
+    "you": "Você",
+    "delete": "Apagar mensagem",
+    "loadFailed": "Não foi possível carregar o chat.",
+    "sendFailed": "Não foi possível enviar a mensagem.",
+    "deleteFailed": "Não foi possível apagar a mensagem.",
+    "tooLong": "A mensagem passa de {max} caracteres."
   }
 }

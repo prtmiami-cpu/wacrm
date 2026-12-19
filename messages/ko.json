@@ -41,7 +41,10 @@
     "defaultAvatar": "아바타",
     "menuProfile": "프로필",
     "menuSettings": "설정",
-    "menuSignOut": "로그아웃"
+    "menuSignOut": "로그아웃",
+    "tasks": "할 일",
+    "teamChat": "팀 채팅",
+    "billing": "요금제 및 결제"
   },
   "Header": {
     "dashboard": "대시보드",
@@ -350,7 +353,13 @@
       "noConversations": "대화를 찾을 수 없습니다",
       "noMessagesYet": "아직 메시지가 없습니다",
       "unknown": "알 수 없음",
-      "newMessage": "새 메시지"
+      "newMessage": "새 메시지",
+      "channel": {
+        "whatsapp": "WhatsApp",
+        "instagram": "Instagram",
+        "webchat": "웹 채팅",
+        "form": "양식"
+      }
     },
     "messageThread": {
       "backToConversations": "대화 목록으로 돌아가기",
@@ -556,6 +565,16 @@
       "resumed": "AI가 재개되었습니다.",
       "updateError": "AI 어시스턴트를 업데이트하지 못했습니다.",
       "networkError": "서버에 연결할 수 없습니다."
+    },
+    "summary": {
+      "title": "AI 요약",
+      "run": "요약",
+      "refresh": "업데이트",
+      "empty": "한 번의 클릭으로 이 대화를 AI로 요약하세요.",
+      "updated": "{when} 업데이트됨",
+      "notConfigured": "이 계정에서는 아직 AI를 사용할 수 없습니다.",
+      "noMessages": "아직 요약할 메시지가 없습니다.",
+      "failed": "대화를 요약하지 못했습니다"
     }
   },
   "PhoneCountrySelect": {
@@ -825,7 +844,9 @@
     "card": {
       "noContact": "연락처 없음",
       "won": "성사",
-      "lost": "실패"
+      "lost": "실패",
+      "score": "점수 {score}",
+      "scoreTitle": "리드 점수: 단계, 최근 활동, 금액, 마감일"
     },
     "form": {
       "editDeal": "딜 수정",
@@ -868,7 +889,19 @@
       "toastMarkedLost": "실패로 표시했습니다",
       "toastReopened": "딜이 재개되었습니다",
       "toastFailedDelete": "딜을 삭제하지 못했습니다",
-      "toastDeleted": "딜이 삭제되었습니다"
+      "toastDeleted": "딜이 삭제되었습니다",
+      "lossReasonLabel": "실패 이유는 무엇인가요?",
+      "lossDetailPlaceholder": "세부 정보 (선택)",
+      "confirmLost": "실패 확인",
+      "lostBecause": "실패: {reason}",
+      "lossReasons": {
+        "price": "가격",
+        "competitor": "경쟁사 선택",
+        "noResponse": "응답 없음",
+        "noInterest": "관심 없음",
+        "timing": "시기 부적절",
+        "other": "기타"
+      }
     },
     "settings": {
       "managePipeline": "파이프라인 관리",
@@ -1253,6 +1286,10 @@
         "time_based": {
           "label": "시간 기반",
           "hint": "반복 일정에 따라"
+        },
+        "deal_stage_entered": {
+          "label": "거래가 단계에 진입",
+          "hint": "거래가 단계에서 생성되거나 단계로 이동할 때"
         }
       },
       "trigger": "트리거",
@@ -2019,7 +2056,8 @@
       "deals": "딜 & 통화",
       "inbox": "인박스",
       "members": "팀원",
-      "api": "API 키"
+      "api": "API 키",
+      "channels": "채널"
     },
     "groups": {
       "account": "계정",
@@ -3035,6 +3073,13 @@
       "submitFailed": "템플릿을 제출하지 못했습니다.",
       "metaApiStatus": "Meta API 오류: {status}",
       "syncFailed": "템플릿을 동기화하지 못했습니다"
+    },
+    "billing": {
+      "invalidPlan": "올바른 요금제와 결제 수단을 선택하세요.",
+      "invalidTaxId": "올바른 CPF 또는 CNPJ를 입력하세요.",
+      "notConfigured": "이 서버에는 아직 결제가 설정되지 않았습니다.",
+      "providerFailed": "Asaas가 요청을 거부했습니다. 정보를 확인하고 다시 시도하세요.",
+      "failed": "구독을 시작할 수 없습니다."
     }
   },
   "AuthGoogle": {
@@ -3047,6 +3092,116 @@
     "graceDaysLeft": "결제에 실패했습니다. 전체 이용을 유지하려면 {days}일 안에 결제 정보를 업데이트하세요.",
     "trial_ended": "무료 체험이 끝났습니다. 구독할 때까지 계정은 읽기 전용입니다.",
     "past_due": "결제가 연체되었습니다. 결제될 때까지 계정은 읽기 전용입니다.",
-    "canceled": "구독이 취소되었습니다. 계정은 읽기 전용입니다."
+    "canceled": "구독이 취소되었습니다. 계정은 읽기 전용입니다.",
+    "subscribe": "지금 구독"
+  },
+  "Tasks": {
+    "title": "할 일",
+    "subtitle": "나와 팀의 마감일이 있는 후속 작업.",
+    "viewList": "목록",
+    "viewWeek": "주간",
+    "titlePlaceholder": "무엇을 해야 하나요?",
+    "dueLabel": "마감",
+    "assigneeLabel": "담당자",
+    "unassigned": "담당자 없음",
+    "add": "할 일 추가",
+    "empty": "아직 할 일이 없습니다.",
+    "markDone": "완료로 표시",
+    "markOpen": "미완료로 표시",
+    "delete": "할 일 삭제",
+    "prevWeek": "이전 주",
+    "nextWeek": "다음 주",
+    "today": "오늘",
+    "dealTasks": "할 일",
+    "bucket": {
+      "overdue": "지연됨",
+      "today": "오늘",
+      "upcoming": "예정",
+      "done": "완료"
+    },
+    "toastFailedLoad": "할 일을 불러오지 못했습니다",
+    "toastFailedCreate": "할 일을 만들지 못했습니다",
+    "toastFailedUpdate": "할 일을 업데이트하지 못했습니다",
+    "toastFailedDelete": "할 일을 삭제하지 못했습니다"
+  },
+  "Channels": {
+    "title": "채널",
+    "description": "Instagram Direct, 웹사이트 양식, 웹사이트 채팅에서 리드를 받으세요. 메시지마다 리드를 만들거나 재사용하고 받은편지함에 대화를 엽니다.",
+    "limitsNote": "Instagram 답장은 Instagram의 24시간 규칙을 따릅니다. 자동화, 플로우, AI 에이전트는 계속 WhatsApp 대화에만 답합니다.",
+    "copy": "복사",
+    "copied": "복사됨",
+    "save": "저장",
+    "saved": "저장됨",
+    "instagram": {
+      "title": "Instagram Direct",
+      "status": "연결됨: {username}",
+      "help": "Instagram 프로페셔널 계정과 Instagram 로그인 기반 Instagram API 토큰(instagram_business_manage_messages 권한)을 사용하세요. Meta 앱에서 아래 웹훅을 INSTAGRAM_VERIFY_TOKEN 확인 토큰으로 설정하고 \"messages\"를 구독하세요.",
+      "webhookUrl": "웹훅 URL",
+      "token": "Instagram 액세스 토큰",
+      "connect": "연결",
+      "replace": "토큰 교체",
+      "disconnect": "Instagram 연결 해제",
+      "connected": "Instagram 연결됨",
+      "connectedNoWebhook": "Instagram은 연결됐지만 웹훅 구독에 실패했습니다. Meta 앱을 확인하세요."
+    },
+    "sites": {
+      "title": "웹사이트 양식 및 채팅",
+      "help": "사이트를 등록하고 페이지 끝(body 닫기 태그 앞)에 채팅 코드를 붙여넣거나 양식 코드를 사용하세요. 목록의 도메인만 보낼 수 있습니다.",
+      "namePlaceholder": "사이트 이름 (예: 메인 사이트)",
+      "add": "사이트 추가",
+      "chat": "채팅 위젯",
+      "form": "양식",
+      "widgetCode": "채팅 코드",
+      "formCode": "양식 코드 (예시)",
+      "origins": "허용 도메인 (한 줄에 하나)",
+      "originsHelp": "목록이 비어 있으면 모든 도메인을 허용합니다. 하위 도메인은 *.yourdomain.com 을 사용하세요.",
+      "welcome": "환영 메시지",
+      "rotateKey": "새 키",
+      "confirmRotate": "새 키를 만들까요? 기존 코드는 즉시 작동을 멈춥니다.",
+      "confirmDelete": "{name} 사이트를 삭제할까요? 그 사이트의 채팅과 양식이 작동을 멈춥니다."
+    }
+  },
+  "Billing": {
+    "title": "요금제 및 결제",
+    "description": "회사의 요금제를 선택하세요. AI는 가격에 포함되어 있습니다.",
+    "perMonth": "/월",
+    "currentPlan": "현재 요금제",
+    "seats": "{count, plural, other {최대 #명}}",
+    "aiIncluded": "AI 포함: 월 {count}회 답변",
+    "plans": {
+      "essencial": "에센셜",
+      "profissional": "프로페셔널"
+    },
+    "method": "결제 수단",
+    "pix": "Pix",
+    "card": "신용카드",
+    "taxId": "결제자 CPF 또는 CNPJ",
+    "hostedNote": "Asaas 보안 페이지에서 결제합니다. 카드 정보는 CRM을 거치지 않습니다.",
+    "subscribe": "구독",
+    "updated": "요금제가 변경되었습니다.",
+    "failed": "구독을 시작할 수 없습니다.",
+    "invalidTaxId": "올바른 CPF 또는 CNPJ를 입력하세요.",
+    "adminOnly": "관리자만 요금제를 변경할 수 있습니다.",
+    "status": {
+      "trial": "무료 체험: {days, plural, other {#일}} 남음.",
+      "active": "구독 활성.",
+      "grace": "결제가 연체되었습니다. {days, plural, other {#일}} 안에 결제하면 전체 접근이 유지됩니다.",
+      "trial_ended": "무료 체험이 끝났습니다. 구독할 때까지 계정은 읽기 전용입니다.",
+      "past_due": "결제가 연체되었습니다. 결제할 때까지 계정은 읽기 전용입니다.",
+      "canceled": "구독이 취소되었습니다. 계정은 읽기 전용입니다."
+    }
+  },
+  "TeamChat": {
+    "title": "팀 채팅",
+    "description": "팀과 대화하세요. 회사 멤버만 이 메시지를 볼 수 있습니다.",
+    "empty": "아직 메시지가 없습니다. 팀에게 인사해 보세요.",
+    "placeholder": "메시지 입력",
+    "send": "보내기",
+    "you": "나",
+    "delete": "메시지 삭제",
+    "loadFailed": "채팅을 불러올 수 없습니다.",
+    "sendFailed": "메시지를 보낼 수 없습니다.",
+    "deleteFailed": "메시지를 삭제할 수 없습니다.",
+    "tooLong": "메시지가 {max}자를 넘습니다."
   }
 }

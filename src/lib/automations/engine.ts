@@ -7,6 +7,7 @@ import type {
   KeywordMatchTriggerConfig,
   InteractiveReplyTriggerConfig,
   TagTriggerConfig,
+  DealStageTriggerConfig,
   SendMessageStepConfig,
   SendButtonsStepConfig,
   SendListStepConfig,
@@ -48,6 +49,10 @@ export interface AutomationContext {
   agent_id?: string
   /** Button / list-row id the customer tapped, for interactive_reply. */
   interactive_reply_id?: string
+  /** Stage the deal entered, for deal_stage_entered. */
+  stage_id?: string
+  /** Deal that moved, for deal_stage_entered. */
+  deal_id?: string
 }
 
 export interface DispatchInput {
@@ -968,6 +973,14 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
     case 'create_deal': {
       const cfg = step.step_config as CreateDealStepConfig
       if (!cfg.pipeline_id || !cfg.stage_id) throw new Error(tErr('needsPipelineStage'))
+      // A "deal entered stage X" automation that creates a deal in
+      // stage X would re-trigger itself every cron tick, forever.
+      if (
+        args.automation.trigger_type === 'deal_stage_entered' &&
+        args.context.stage_id === cfg.stage_id
+      ) {
+        return 'deal not created: same stage as the trigger (would loop)'
+      }
       // Match the account's configured default currency rather than
       // the static `deals.currency` DB default — keeps automation-
       // created deals consistent with the one-currency-per-account
@@ -1153,6 +1166,12 @@ export function triggerMatches(automation: Automation, ctx: AutomationContext | 
     const cfg = automation.trigger_config as TagTriggerConfig
     const tagId = ctx?.tag_id
     return Boolean(tagId && cfg?.tag_id && cfg.tag_id === tagId)
+  }
+
+  if (automation.trigger_type === 'deal_stage_entered') {
+    const cfg = automation.trigger_config as DealStageTriggerConfig
+    const stageId = ctx?.stage_id
+    return Boolean(stageId && cfg?.stage_id && cfg.stage_id === stageId)
   }
 
   return true

@@ -13,6 +13,8 @@ import {
 } from '@/lib/whatsapp/send-message'
 import { isUniqueViolation } from '@/lib/contacts/dedupe'
 import { getT } from '@/lib/i18n/translate'
+import { channelOf, isNativeChannelSend } from '@/lib/channels/types'
+import { sendChannelMessage } from '@/lib/channels/send'
 
 const t = getT('Api')
 
@@ -97,11 +99,14 @@ export async function POST(request: Request) {
     // contact so a business-initiated template send (Contact detail view)
     // reuses the shared send core below.
     let conversationId: string | null = null
+    // Canal da conversa (migration 075). Instagram e chat do site são
+    // respondidos pelo módulo de canais; o resto segue pelo WhatsApp.
+    let channel = channelOf(null)
 
     if (conversationIdInput) {
       const { data, error: convError } = await supabase
         .from('conversations')
-        .select('id')
+        .select('id, channel')
         .eq('id', conversationIdInput)
         .eq('account_id', accountId)
         .single()
@@ -113,6 +118,7 @@ export async function POST(request: Request) {
         )
       }
       conversationId = data.id
+      channel = channelOf(data)
     } else {
       // contact_id path: verify the contact is in this account first so a
       // caller can't open a conversation against someone else's contact.
@@ -150,6 +156,31 @@ export async function POST(request: Request) {
         { error: t('common.conversationNotFound') },
         { status: 404 }
       )
+    }
+
+    if (isNativeChannelSend(channel)) {
+      try {
+        const result = await sendChannelMessage(supabase, accountId, {
+          conversationId,
+          channel,
+          messageType: message_type,
+          contentText: content_text,
+          mediaUrl: media_url,
+          senderId: userId,
+        })
+        return NextResponse.json({
+          success: true,
+          conversation_id: conversationId,
+          message_id: result.messageId,
+          whatsapp_message_id: null,
+          channel_message_id: result.externalMessageId,
+        })
+      } catch (err) {
+        if (err instanceof SendMessageError) {
+          return NextResponse.json({ error: err.message }, { status: err.status })
+        }
+        throw err
+      }
     }
 
     // Delegate to the shared send core (validates, sends to Meta with

@@ -116,6 +116,9 @@ export interface Contact {
   /** WhatsApp username without the leading @. Display only: usernames
    *  are user-changeable, so they must never key a contact. */
   wa_username?: string | null;
+  /** IGSID de quem escreveu no Instagram Direct (migration 075). */
+  instagram_user_id?: string | null;
+  instagram_username?: string | null;
   name?: string;
   email?: string;
   company?: string;
@@ -171,11 +174,15 @@ export interface ContactNote {
 
 export type ConversationStatus = 'open' | 'pending' | 'closed';
 
+export type ConversationChannel = "whatsapp" | "instagram" | "webchat" | "form";
+
 export interface Conversation {
   id: string;
   user_id: string;
   contact_id: string;
   status: ConversationStatus;
+  /** Canal por onde a conversa chegou (migration 075). Ausente = WhatsApp. */
+  channel?: ConversationChannel;
   assigned_agent_id?: string;
   last_message_text?: string;
   last_message_at?: string;
@@ -198,6 +205,9 @@ export interface Conversation {
   ai_autoreply_disabled?: boolean;
   ai_reply_count?: number;
   ai_handoff_summary?: string | null;
+  /** Latest AI summary of the thread (migration 073), shared by the team. */
+  ai_summary?: string | null;
+  ai_summary_at?: string | null;
 }
 
 // ============================================================
@@ -409,11 +419,29 @@ export interface Deal {
   notes?: string;
   expected_close_date?: string;
   status?: DealStatus;
+  /** Why the deal was lost (migration 071). NULL unless status is 'lost'. */
+  lost_reason?: string | null;
   created_at: string;
   updated_at?: string;
   contact?: Contact;
   stage?: PipelineStage;
   assignee?: Profile;
+}
+
+/** A to-do with a due time (migration 071). */
+export interface Task {
+  id: string;
+  account_id: string;
+  created_by: string | null;
+  assigned_to: string | null;
+  contact_id: string | null;
+  deal_id: string | null;
+  title: string;
+  notes: string | null;
+  due_at: string;
+  done_at: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export type BroadcastStatus = 'draft' | 'scheduled' | 'sending' | 'sent' | 'failed';
@@ -491,7 +519,10 @@ export type AutomationTriggerType =
   | 'time_based'
   /** Customer tapped a reply button / list row whose id matches; lets
    *  multi-step menus be chained across automations. */
-  | 'interactive_reply';
+  | 'interactive_reply'
+  /** A deal moved into (or was created in) the configured stage
+   *  (migration 072; drained by the automations cron). */
+  | 'deal_stage_entered';
 
 export type AutomationStepType =
   | 'send_message'
@@ -528,6 +559,11 @@ export interface TagTriggerConfig {
   tag_id: string;
 }
 
+export interface DealStageTriggerConfig {
+  pipeline_id: string;
+  stage_id: string;
+}
+
 export interface TimeBasedTriggerConfig {
   /** Cron expression or simple HH:mm string; engine can accept either. */
   schedule: string;
@@ -543,6 +579,7 @@ export type AutomationTriggerConfig =
   | Record<string, never>
   | KeywordMatchTriggerConfig
   | TagTriggerConfig
+  | DealStageTriggerConfig
   | TimeBasedTriggerConfig
   | InteractiveReplyTriggerConfig
   | Record<string, unknown>;

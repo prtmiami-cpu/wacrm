@@ -1298,7 +1298,8 @@ export function MessageThread({
       {/* Composer */}
       <MessageComposer
         conversationId={conversation.id}
-        sessionExpired={sessionInfo.expired}
+        // O chat do site não tem janela de 24 h; Instagram e WhatsApp têm.
+        sessionExpired={conversation.channel === "webchat" ? false : sessionInfo.expired}
         onSend={handleSend}
         onSendMedia={handleSendMedia}
         onSendInteractive={handleSendInteractive}

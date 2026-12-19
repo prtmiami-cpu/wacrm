@@ -3,14 +3,23 @@
 import type { Deal, PipelineStage } from "@/types";
 import { Calendar, Check, X } from "lucide-react";
 import { formatCurrency } from "@/lib/currency";
+import { leadTemperature } from "@/lib/deals/lead-score";
 import { useLocale, useTranslations } from "next-intl";
 
 interface DealCardProps {
   deal: Deal;
   stage: PipelineStage | null;
   onEdit: (deal: Deal) => void;
+  /** Lead score 0–100 (see lib/deals/lead-score). Hidden when absent. */
+  score?: number;
   isOverlay?: boolean;
 }
+
+const TEMPERATURE_CLASS = {
+  hot: "bg-red-500/15 text-red-400",
+  warm: "bg-amber-500/15 text-amber-400",
+  cold: "bg-sky-500/15 text-sky-400",
+} as const;
 
 function formatDate(dateStr: string, locale: string) {
   return new Date(dateStr).toLocaleDateString(locale, {
@@ -26,7 +35,7 @@ function initials(name?: string, fallback?: string) {
   return source.charAt(0).toUpperCase();
 }
 
-export function DealCard({ deal, stage, onEdit, isOverlay }: DealCardProps) {
+export function DealCard({ deal, stage, onEdit, score, isOverlay }: DealCardProps) {
   const t = useTranslations("Pipelines.card");
   const locale = useLocale();
   const contactLabel = deal.contact?.name || deal.contact?.phone || t("noContact");
@@ -93,14 +102,32 @@ export function DealCard({ deal, stage, onEdit, isOverlay }: DealCardProps) {
         )}
       </div>
 
-      {assigneeLabel && (
-        <div className="mt-2 flex items-center justify-end">
-          <span
-            title={assigneeLabel}
-            className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/15 text-[10px] font-semibold text-primary"
-          >
-            {initials(assigneeLabel)}
-          </span>
+      {deal.status === "lost" && deal.lost_reason && (
+        <p className="mt-2 truncate text-[11px] text-red-400" title={deal.lost_reason}>
+          {deal.lost_reason}
+        </p>
+      )}
+
+      {(assigneeLabel || (score !== undefined && deal.status !== "lost" && deal.status !== "won")) && (
+        <div className="mt-2 flex items-center justify-between gap-2">
+          {score !== undefined && deal.status !== "lost" && deal.status !== "won" ? (
+            <span
+              title={t("scoreTitle")}
+              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${TEMPERATURE_CLASS[leadTemperature(score)]}`}
+            >
+              {t("score", { score })}
+            </span>
+          ) : (
+            <span />
+          )}
+          {assigneeLabel && (
+            <span
+              title={assigneeLabel}
+              className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/15 text-[10px] font-semibold text-primary"
+            >
+              {initials(assigneeLabel)}
+            </span>
+          )}
         </div>
       )}
     </button>

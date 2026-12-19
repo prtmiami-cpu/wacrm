@@ -37,6 +37,8 @@ import {
   Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { DealTasks } from "@/components/tasks/deal-tasks";
+import { LOSS_REASON_KEYS } from "@/lib/deals/loss-reasons";
 import { useTranslations } from "next-intl";
 
 interface DealFormProps {
@@ -81,6 +83,10 @@ export function DealForm({
 
   const [saving, setSaving] = useState(false);
   const [statusAction, setStatusAction] = useState<DealStatus | null>(null);
+  // Loss-reason picker shown when "Mark as lost" is pressed.
+  const [lossOpen, setLossOpen] = useState(false);
+  const [lossPreset, setLossPreset] = useState<string>(LOSS_REASON_KEYS[0]);
+  const [lossDetail, setLossDetail] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -91,6 +97,9 @@ export function DealForm({
   useEffect(() => {
     if (!open) return;
     setConfirmDelete(false);
+    setLossOpen(false);
+    setLossPreset(LOSS_REASON_KEYS[0]);
+    setLossDetail("");
     setContactSearch("");
     setPickedContact(deal?.contact ?? null);
     if (deal) {
@@ -242,12 +251,12 @@ export function DealForm({
     onSaved();
   }
 
-  async function handleStatusChange(status: DealStatus) {
+  async function handleStatusChange(status: DealStatus, lostReason?: string) {
     if (!deal) return;
     setStatusAction(status);
     const { error } = await supabase
       .from("deals")
-      .update({ status })
+      .update(status === "lost" ? { status, lost_reason: lostReason ?? null } : { status })
       .eq("id", deal.id);
     setStatusAction(null);
     if (error) {
@@ -441,8 +450,8 @@ export function DealForm({
                   </Button>
                   <Button
                     type="button"
-                    onClick={() => handleStatusChange("lost")}
-                    disabled={!!statusAction || deal.status === "lost"}
+                    onClick={() => setLossOpen(true)}
+                    disabled={!!statusAction || deal.status === "lost" || lossOpen}
                     className="flex-1 bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
                   >
                     {statusAction === "lost" ? (
@@ -455,6 +464,59 @@ export function DealForm({
                     )}
                   </Button>
                 </div>
+                {lossOpen && (
+                  <div className="space-y-2 rounded-md border border-red-500/20 bg-red-500/5 p-2">
+                    <Label htmlFor="loss-reason" className="text-xs text-muted-foreground">
+                      {t("lossReasonLabel")}
+                    </Label>
+                    <select
+                      id="loss-reason"
+                      value={lossPreset}
+                      onChange={(e) => setLossPreset(e.target.value)}
+                      className="h-9 w-full rounded-md border border-border bg-muted px-2 text-sm text-foreground"
+                    >
+                      {LOSS_REASON_KEYS.map((key) => (
+                        <option key={key} value={key}>
+                          {t(`lossReasons.${key}`)}
+                        </option>
+                      ))}
+                    </select>
+                    <Input
+                      value={lossDetail}
+                      onChange={(e) => setLossDetail(e.target.value)}
+                      placeholder={t("lossDetailPlaceholder")}
+                      maxLength={300}
+                      className="border-border bg-muted"
+                    />
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => setLossOpen(false)}
+                        className="flex-1"
+                      >
+                        {t("cancel")}
+                      </Button>
+                      <Button
+                        type="button"
+                        disabled={!!statusAction}
+                        onClick={() => {
+                          const label = t(`lossReasons.${lossPreset}`);
+                          const detail = lossDetail.trim();
+                          void handleStatusChange("lost", detail ? `${label}: ${detail}` : label);
+                        }}
+                        className="flex-1 bg-red-600 text-white hover:bg-red-700"
+                      >
+                        {t("confirmLost")}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+                {deal.status === "lost" && deal.lost_reason && (
+                  <p className="text-xs text-red-400">
+                    {t("lostBecause", { reason: deal.lost_reason })}
+                  </p>
+                )}
                 {deal.status && deal.status !== "open" && (
                   <Button
                     type="button"
@@ -468,6 +530,8 @@ export function DealForm({
                 )}
               </div>
             )}
+
+            {deal && <DealTasks dealId={deal.id} contactId={deal.contact_id} />}
           </div>
 
           <div className="border-t border-border/50 bg-popover/80 p-4">
