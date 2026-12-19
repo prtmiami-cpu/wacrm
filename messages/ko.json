@@ -557,6 +557,16 @@
       "resumed": "AI가 재개되었습니다.",
       "updateError": "AI 어시스턴트를 업데이트하지 못했습니다.",
       "networkError": "서버에 연결할 수 없습니다."
+    },
+    "summary": {
+      "title": "AI 요약",
+      "run": "요약",
+      "refresh": "업데이트",
+      "empty": "한 번의 클릭으로 이 대화를 AI로 요약하세요.",
+      "updated": "{when} 업데이트됨",
+      "notConfigured": "이 계정에서는 아직 AI를 사용할 수 없습니다.",
+      "noMessages": "아직 요약할 메시지가 없습니다.",
+      "failed": "대화를 요약하지 못했습니다"
     }
   },
   "PhoneCountrySelect": {
@@ -1268,6 +1278,10 @@
         "time_based": {
           "label": "시간 기반",
           "hint": "반복 일정에 따라"
+        },
+        "deal_stage_entered": {
+          "label": "거래가 단계에 진입",
+          "hint": "거래가 단계에서 생성되거나 단계로 이동할 때"
         }
       },
       "trigger": "트리거",

@@ -557,6 +557,16 @@
       "resumed": "IA retomada.",
       "updateError": "Não foi possível atualizar o assistente de IA.",
       "networkError": "Não foi possível conectar ao servidor."
+    },
+    "summary": {
+      "title": "Resumo da IA",
+      "run": "Resumir",
+      "refresh": "Atualizar",
+      "empty": "Resuma esta conversa com IA em um clique.",
+      "updated": "Atualizado {when}",
+      "notConfigured": "A IA ainda não está disponível para esta conta.",
+      "noMessages": "Ainda não há mensagens para resumir.",
+      "failed": "Não foi possível resumir a conversa"
     }
   },
   "PhoneCountrySelect": {
@@ -1268,6 +1278,10 @@
         "time_based": {
           "label": "Por horário",
           "hint": "Em um agendamento recorrente"
+        },
+        "deal_stage_entered": {
+          "label": "Negócio entrou na etapa",
+          "hint": "Quando um negócio é criado ou movido para uma etapa"
         }
       },
       "trigger": "Gatilho",

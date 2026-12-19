@@ -557,6 +557,16 @@
       "resumed": "AI resumed.",
       "updateError": "Couldn’t update the AI assistant.",
       "networkError": "Couldn’t reach the server."
+    },
+    "summary": {
+      "title": "AI summary",
+      "run": "Summarize",
+      "refresh": "Update",
+      "empty": "Summarize this conversation with AI in one click.",
+      "updated": "Updated {when}",
+      "notConfigured": "AI is not available for this account yet.",
+      "noMessages": "There are no messages to summarize yet.",
+      "failed": "Could not summarize the conversation"
     }
   },
   "PhoneCountrySelect": {
@@ -1268,6 +1278,10 @@
         "time_based": {
           "label": "Time-Based",
           "hint": "On a recurring schedule"
+        },
+        "deal_stage_entered": {
+          "label": "Deal entered stage",
+          "hint": "When a deal is created in or moved to a stage"
         }
       },
       "trigger": "Trigger",

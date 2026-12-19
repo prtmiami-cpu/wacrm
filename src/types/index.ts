@@ -198,6 +198,9 @@ export interface Conversation {
   ai_autoreply_disabled?: boolean;
   ai_reply_count?: number;
   ai_handoff_summary?: string | null;
+  /** Latest AI summary of the thread (migration 073), shared by the team. */
+  ai_summary?: string | null;
+  ai_summary_at?: string | null;
 }
 
 // ============================================================
@@ -509,7 +512,10 @@ export type AutomationTriggerType =
   | 'time_based'
   /** Customer tapped a reply button / list row whose id matches; lets
    *  multi-step menus be chained across automations. */
-  | 'interactive_reply';
+  | 'interactive_reply'
+  /** A deal moved into (or was created in) the configured stage
+   *  (migration 072; drained by the automations cron). */
+  | 'deal_stage_entered';
 
 export type AutomationStepType =
   | 'send_message'
@@ -546,6 +552,11 @@ export interface TagTriggerConfig {
   tag_id: string;
 }
 
+export interface DealStageTriggerConfig {
+  pipeline_id: string;
+  stage_id: string;
+}
+
 export interface TimeBasedTriggerConfig {
   /** Cron expression or simple HH:mm string; engine can accept either. */
   schedule: string;
@@ -561,6 +572,7 @@ export type AutomationTriggerConfig =
   | Record<string, never>
   | KeywordMatchTriggerConfig
   | TagTriggerConfig
+  | DealStageTriggerConfig
   | TimeBasedTriggerConfig
   | InteractiveReplyTriggerConfig
   | Record<string, unknown>;

@@ -6,7 +6,9 @@ import {
   expireAwaitingReplies,
   requeueStalledExecutions,
   resumePendingExecution,
+  runAutomationsForTrigger,
 } from '@/lib/automations/engine'
+import { drainDealStageEvents } from '@/lib/automations/stage-events'
 import type { AutomationContext } from '@/lib/automations/engine'
 
 /**
@@ -36,6 +38,8 @@ export async function GET(request: Request) {
   const requeued = await requeueStalledExecutions()
 
   const admin = supabaseAdmin()
+  // Fire "deal entered stage" automations queued by migration 072.
+  const stageEvents = await drainDealStageEvents(admin, runAutomationsForTrigger)
   const { data: due, error } = await admin
     .from('automation_pending_executions')
     .select('*')
@@ -45,7 +49,7 @@ export async function GET(request: Request) {
     .limit(50)
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  if (!due || due.length === 0) return NextResponse.json({ processed: 0, expired, requeued })
+  if (!due || due.length === 0) return NextResponse.json({ processed: 0, expired, requeued, stageEvents })
 
   let processed = 0
   for (const row of due) {
@@ -69,5 +73,5 @@ export async function GET(request: Request) {
     processed++
   }
 
-  return NextResponse.json({ processed, expired, requeued })
+  return NextResponse.json({ processed, expired, requeued, stageEvents })
 }
