@@ -41,7 +41,8 @@
     "defaultAvatar": "Avatar",
     "menuProfile": "Perfil",
     "menuSettings": "Configurações",
-    "menuSignOut": "Sair"
+    "menuSignOut": "Sair",
+    "tasks": "Tarefas"
   },
   "Header": {
     "dashboard": "Painel",
@@ -556,6 +557,16 @@
       "resumed": "IA retomada.",
       "updateError": "Não foi possível atualizar o assistente de IA.",
       "networkError": "Não foi possível conectar ao servidor."
+    },
+    "summary": {
+      "title": "Resumo da IA",
+      "run": "Resumir",
+      "refresh": "Atualizar",
+      "empty": "Resuma esta conversa com IA em um clique.",
+      "updated": "Atualizado {when}",
+      "notConfigured": "A IA ainda não está disponível para esta conta.",
+      "noMessages": "Ainda não há mensagens para resumir.",
+      "failed": "Não foi possível resumir a conversa"
     }
   },
   "PhoneCountrySelect": {
@@ -825,7 +836,9 @@
     "card": {
       "noContact": "Sem contato",
       "won": "Ganho",
-      "lost": "Perdido"
+      "lost": "Perdido",
+      "score": "Nota {score}",
+      "scoreTitle": "Pontuação do lead: etapa, atividade recente, valor e data de fechamento"
     },
     "form": {
       "editDeal": "Editar negócio",
@@ -868,7 +881,19 @@
       "toastMarkedLost": "Marcado como perdido",
       "toastReopened": "Negócio reaberto",
       "toastFailedDelete": "Falha ao excluir o negócio",
-      "toastDeleted": "Negócio excluído"
+      "toastDeleted": "Negócio excluído",
+      "lossReasonLabel": "Por que foi perdido?",
+      "lossDetailPlaceholder": "Detalhes (opcional)",
+      "confirmLost": "Confirmar perda",
+      "lostBecause": "Perdido: {reason}",
+      "lossReasons": {
+        "price": "Preço",
+        "competitor": "Escolheu um concorrente",
+        "noResponse": "Parou de responder",
+        "noInterest": "Sem interesse",
+        "timing": "Momento errado",
+        "other": "Outro"
+      }
     },
     "settings": {
       "managePipeline": "Gerenciar pipeline",
@@ -1253,6 +1278,10 @@
         "time_based": {
           "label": "Por horário",
           "hint": "Em um agendamento recorrente"
+        },
+        "deal_stage_entered": {
+          "label": "Negócio entrou na etapa",
+          "hint": "Quando um negócio é criado ou movido para uma etapa"
         }
       },
       "trigger": "Gatilho",
@@ -3048,5 +3077,34 @@
     "trial_ended": "Seu teste grátis terminou. A conta está só leitura até você assinar.",
     "past_due": "Pagamento em atraso. A conta está só leitura até o pagamento.",
     "canceled": "Sua assinatura foi cancelada. A conta está só leitura."
+  },
+  "Tasks": {
+    "title": "Tarefas",
+    "subtitle": "Retornos com prazo para você e sua equipe.",
+    "viewList": "Lista",
+    "viewWeek": "Semana",
+    "titlePlaceholder": "O que precisa ser feito?",
+    "dueLabel": "Prazo",
+    "assigneeLabel": "Responsável",
+    "unassigned": "Sem responsável",
+    "add": "Adicionar tarefa",
+    "empty": "Nenhuma tarefa ainda.",
+    "markDone": "Marcar como feita",
+    "markOpen": "Marcar como não feita",
+    "delete": "Excluir tarefa",
+    "prevWeek": "Semana anterior",
+    "nextWeek": "Próxima semana",
+    "today": "Hoje",
+    "dealTasks": "Tarefas",
+    "bucket": {
+      "overdue": "Atrasadas",
+      "today": "Hoje",
+      "upcoming": "Próximas",
+      "done": "Feitas"
+    },
+    "toastFailedLoad": "Não foi possível carregar as tarefas",
+    "toastFailedCreate": "Não foi possível criar a tarefa",
+    "toastFailedUpdate": "Não foi possível atualizar a tarefa",
+    "toastFailedDelete": "Não foi possível excluir a tarefa"
   }
 }

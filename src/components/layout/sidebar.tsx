@@ -25,6 +25,7 @@ import {
   Workflow,
   X,
   Zap,
+  ListTodo,
 } from "lucide-react";
 import type { AccountRole } from "@/lib/auth/roles";
 
@@ -95,6 +96,7 @@ const navItems: NavItem[] = [
   { href: "/notifications", labelKey: "notifications", icon: Bell },
   { href: "/contacts", labelKey: "contacts", icon: Users },
   { href: "/pipelines", labelKey: "pipelines", icon: GitBranch },
+  { href: "/tasks", labelKey: "tasks", icon: ListTodo },
   { href: "/broadcasts", labelKey: "broadcasts", icon: Radio },
   { href: "/automations", labelKey: "automations", icon: Zap },
   { href: "/flows", labelKey: "flows", icon: Workflow, beta: true },
