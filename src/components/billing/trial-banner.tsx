@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -55,7 +56,10 @@ export function TrialBanner() {
           : "mb-4 rounded-lg border border-primary/20 bg-primary/10 px-4 py-3 text-sm text-primary"
       }
     >
-      {text}
+      {text}{" "}
+      <Link href="/billing" className="font-medium underline underline-offset-2">
+        {t("subscribe")}
+      </Link>
     </div>
   );
 }

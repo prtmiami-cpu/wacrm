@@ -42,7 +42,9 @@
     "menuProfile": "Perfil",
     "menuSettings": "Configuración",
     "menuSignOut": "Cerrar sesión",
-    "tasks": "Tareas"
+    "tasks": "Tareas",
+    "teamChat": "Chat del equipo",
+    "billing": "Plan y facturación"
   },
   "Header": {
     "dashboard": "Panel",
@@ -3071,6 +3073,13 @@
       "submitFailed": "Error al enviar la plantilla.",
       "metaApiStatus": "Error de la API de Meta: {status}",
       "syncFailed": "Error al sincronizar las plantillas"
+    },
+    "billing": {
+      "invalidPlan": "Elige un plan y una forma de pago válidos.",
+      "invalidTaxId": "Ingresa un CPF o CNPJ válido.",
+      "notConfigured": "La facturación aún no está configurada en este servidor.",
+      "providerFailed": "Asaas rechazó la solicitud. Revisa los datos e inténtalo de nuevo.",
+      "failed": "No se pudo iniciar la suscripción."
     }
   },
   "AuthGoogle": {
@@ -3083,7 +3092,8 @@
     "graceDaysLeft": "El pago falló. Actualízalo en {days, plural, one {# día} other {# días}} para mantener el acceso completo.",
     "trial_ended": "Tu prueba gratis terminó. La cuenta es de solo lectura hasta que te suscribas.",
     "past_due": "Pago atrasado. La cuenta es de solo lectura hasta que se pague.",
-    "canceled": "Tu suscripción fue cancelada. La cuenta es de solo lectura."
+    "canceled": "Tu suscripción fue cancelada. La cuenta es de solo lectura.",
+    "subscribe": "Suscribirse ahora"
   },
   "Tasks": {
     "title": "Tareas",
@@ -3150,5 +3160,48 @@
       "confirmRotate": "¿Generar una clave nueva? El código antiguo deja de funcionar de inmediato.",
       "confirmDelete": "¿Eliminar el sitio {name}? Su chat y su formulario dejan de funcionar."
     }
+  },
+  "Billing": {
+    "title": "Plan y facturación",
+    "description": "Elige el plan de tu empresa. La IA ya está incluida en el precio.",
+    "perMonth": "/mes",
+    "currentPlan": "Plan actual",
+    "seats": "{count, plural, one {# usuario} other {hasta # usuarios}}",
+    "aiIncluded": "IA incluida: {count} respuestas al mes",
+    "plans": {
+      "essencial": "Esencial",
+      "profissional": "Profesional"
+    },
+    "method": "Forma de pago",
+    "pix": "Pix",
+    "card": "Tarjeta de crédito",
+    "taxId": "CPF o CNPJ de quien paga",
+    "hostedNote": "Pagas en la página segura de Asaas. Los datos de la tarjeta no pasan por el CRM.",
+    "subscribe": "Suscribirse",
+    "updated": "Plan actualizado.",
+    "failed": "No se pudo iniciar la suscripción.",
+    "invalidTaxId": "Ingresa un CPF o CNPJ válido.",
+    "adminOnly": "Solo los administradores pueden cambiar el plan.",
+    "status": {
+      "trial": "Prueba gratis: {days, plural, one {queda # día} other {quedan # días}}.",
+      "active": "Suscripción activa.",
+      "grace": "Pago atrasado. Regulariza en {days, plural, one {# día} other {# días}} para mantener el acceso completo.",
+      "trial_ended": "Tu prueba gratis terminó. La cuenta es de solo lectura hasta que te suscribas.",
+      "past_due": "Pago atrasado. La cuenta es de solo lectura hasta el pago.",
+      "canceled": "Suscripción cancelada. La cuenta es de solo lectura."
+    }
+  },
+  "TeamChat": {
+    "title": "Chat del equipo",
+    "description": "Habla con tu equipo. Solo los miembros de tu empresa ven estos mensajes.",
+    "empty": "Aún no hay mensajes. Saluda al equipo.",
+    "placeholder": "Escribe un mensaje",
+    "send": "Enviar",
+    "you": "Tú",
+    "delete": "Borrar mensaje",
+    "loadFailed": "No se pudo cargar el chat.",
+    "sendFailed": "No se pudo enviar el mensaje.",
+    "deleteFailed": "No se pudo borrar el mensaje.",
+    "tooLong": "El mensaje supera los {max} caracteres."
   }
 }

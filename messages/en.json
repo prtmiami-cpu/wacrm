@@ -42,7 +42,9 @@
     "menuProfile": "Profile",
     "menuSettings": "Settings",
     "menuSignOut": "Sign out",
-    "tasks": "Tasks"
+    "tasks": "Tasks",
+    "teamChat": "Team chat",
+    "billing": "Plan & billing"
   },
   "Header": {
     "dashboard": "Dashboard",
@@ -3071,6 +3073,13 @@
       "submitFailed": "Failed to submit template.",
       "metaApiStatus": "Meta API error: {status}",
       "syncFailed": "Failed to sync templates"
+    },
+    "billing": {
+      "invalidPlan": "Choose a valid plan and payment method.",
+      "invalidTaxId": "Enter a valid CPF or CNPJ.",
+      "notConfigured": "Billing is not configured on this server yet.",
+      "providerFailed": "Asaas rejected the request. Check the details and try again.",
+      "failed": "Could not start the subscription."
     }
   },
   "AuthGoogle": {
@@ -3083,7 +3092,8 @@
     "graceDaysLeft": "Payment failed. Update it within {days, plural, one {# day} other {# days}} to keep full access.",
     "trial_ended": "Your free trial has ended. The account is read-only until you subscribe.",
     "past_due": "Payment is overdue. The account is read-only until it is paid.",
-    "canceled": "Your subscription is canceled. The account is read-only."
+    "canceled": "Your subscription is canceled. The account is read-only.",
+    "subscribe": "Subscribe now"
   },
   "Tasks": {
     "title": "Tasks",
@@ -3150,5 +3160,48 @@
       "confirmRotate": "Generate a new key? The old code stops working right away.",
       "confirmDelete": "Remove the site {name}? The chat and form on it stop working."
     }
+  },
+  "Billing": {
+    "title": "Plan & billing",
+    "description": "Choose your company's plan. AI is included in the price.",
+    "perMonth": "/month",
+    "currentPlan": "Current plan",
+    "seats": "{count, plural, one {# user} other {up to # users}}",
+    "aiIncluded": "AI included: {count} replies per month",
+    "plans": {
+      "essencial": "Essential",
+      "profissional": "Professional"
+    },
+    "method": "Payment method",
+    "pix": "Pix",
+    "card": "Credit card",
+    "taxId": "Payer's CPF or CNPJ",
+    "hostedNote": "You pay on the secure Asaas page. Card details never pass through the CRM.",
+    "subscribe": "Subscribe",
+    "updated": "Plan updated.",
+    "failed": "Could not start the subscription.",
+    "invalidTaxId": "Enter a valid CPF or CNPJ.",
+    "adminOnly": "Only admins can change the plan.",
+    "status": {
+      "trial": "Free trial: {days, plural, one {# day} other {# days}} left.",
+      "active": "Subscription active.",
+      "grace": "Payment overdue. Pay within {days, plural, one {# day} other {# days}} to keep full access.",
+      "trial_ended": "Your free trial has ended. The account is read-only until you subscribe.",
+      "past_due": "Payment overdue. The account is read-only until it is paid.",
+      "canceled": "Subscription canceled. The account is read-only."
+    }
+  },
+  "TeamChat": {
+    "title": "Team chat",
+    "description": "Talk with your team. Only members of your company see these messages.",
+    "empty": "No messages yet. Say hi to the team.",
+    "placeholder": "Write a message",
+    "send": "Send",
+    "you": "You",
+    "delete": "Delete message",
+    "loadFailed": "Could not load the chat.",
+    "sendFailed": "Could not send the message.",
+    "deleteFailed": "Could not delete the message.",
+    "tooLong": "The message is longer than {max} characters."
   }
 }
