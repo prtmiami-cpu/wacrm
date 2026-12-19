@@ -41,7 +41,9 @@
     "defaultAvatar": "아바타",
     "menuProfile": "프로필",
     "menuSettings": "설정",
-    "menuSignOut": "로그아웃"
+    "menuSignOut": "로그아웃",
+    "teamChat": "팀 채팅",
+    "billing": "요금제 및 결제"
   },
   "Header": {
     "dashboard": "대시보드",
@@ -3035,6 +3037,13 @@
       "submitFailed": "템플릿을 제출하지 못했습니다.",
       "metaApiStatus": "Meta API 오류: {status}",
       "syncFailed": "템플릿을 동기화하지 못했습니다"
+    },
+    "billing": {
+      "invalidPlan": "올바른 요금제와 결제 수단을 선택하세요.",
+      "invalidTaxId": "올바른 CPF 또는 CNPJ를 입력하세요.",
+      "notConfigured": "이 서버에는 아직 결제가 설정되지 않았습니다.",
+      "providerFailed": "Asaas가 요청을 거부했습니다. 정보를 확인하고 다시 시도하세요.",
+      "failed": "구독을 시작할 수 없습니다."
     }
   },
   "AuthGoogle": {
@@ -3047,6 +3056,50 @@
     "graceDaysLeft": "결제에 실패했습니다. 전체 이용을 유지하려면 {days}일 안에 결제 정보를 업데이트하세요.",
     "trial_ended": "무료 체험이 끝났습니다. 구독할 때까지 계정은 읽기 전용입니다.",
     "past_due": "결제가 연체되었습니다. 결제될 때까지 계정은 읽기 전용입니다.",
-    "canceled": "구독이 취소되었습니다. 계정은 읽기 전용입니다."
+    "canceled": "구독이 취소되었습니다. 계정은 읽기 전용입니다.",
+    "subscribe": "지금 구독"
+  },
+  "Billing": {
+    "title": "요금제 및 결제",
+    "description": "회사의 요금제를 선택하세요. AI는 가격에 포함되어 있습니다.",
+    "perMonth": "/월",
+    "currentPlan": "현재 요금제",
+    "seats": "{count, plural, other {최대 #명}}",
+    "aiIncluded": "AI 포함: 월 {count}회 답변",
+    "plans": {
+      "essencial": "에센셜",
+      "profissional": "프로페셔널"
+    },
+    "method": "결제 수단",
+    "pix": "Pix",
+    "card": "신용카드",
+    "taxId": "결제자 CPF 또는 CNPJ",
+    "hostedNote": "Asaas 보안 페이지에서 결제합니다. 카드 정보는 CRM을 거치지 않습니다.",
+    "subscribe": "구독",
+    "updated": "요금제가 변경되었습니다.",
+    "failed": "구독을 시작할 수 없습니다.",
+    "invalidTaxId": "올바른 CPF 또는 CNPJ를 입력하세요.",
+    "adminOnly": "관리자만 요금제를 변경할 수 있습니다.",
+    "status": {
+      "trial": "무료 체험: {days, plural, other {#일}} 남음.",
+      "active": "구독 활성.",
+      "grace": "결제가 연체되었습니다. {days, plural, other {#일}} 안에 결제하면 전체 접근이 유지됩니다.",
+      "trial_ended": "무료 체험이 끝났습니다. 구독할 때까지 계정은 읽기 전용입니다.",
+      "past_due": "결제가 연체되었습니다. 결제할 때까지 계정은 읽기 전용입니다.",
+      "canceled": "구독이 취소되었습니다. 계정은 읽기 전용입니다."
+    }
+  },
+  "TeamChat": {
+    "title": "팀 채팅",
+    "description": "팀과 대화하세요. 회사 멤버만 이 메시지를 볼 수 있습니다.",
+    "empty": "아직 메시지가 없습니다. 팀에게 인사해 보세요.",
+    "placeholder": "메시지 입력",
+    "send": "보내기",
+    "you": "나",
+    "delete": "메시지 삭제",
+    "loadFailed": "채팅을 불러올 수 없습니다.",
+    "sendFailed": "메시지를 보낼 수 없습니다.",
+    "deleteFailed": "메시지를 삭제할 수 없습니다.",
+    "tooLong": "메시지가 {max}자를 넘습니다."
   }
 }
