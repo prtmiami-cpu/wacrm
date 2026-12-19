@@ -1,5 +1,6 @@
 'use client';
 
+import {MarketingHistory} from './marketing-history';
 import { useState, useEffect, useCallback } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
@@ -426,6 +427,7 @@ export function ContactDetailView({
                       </span>
                     )}
                   </div>
+                  {contactId && <MarketingHistory key={contactId} id={contactId}/>}
                   <ContactReferralSourceLine
                     referralSource={contact.referral_source}
                     receivedAt={contact.referral_received_at}
