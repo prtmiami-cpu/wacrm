@@ -350,7 +350,13 @@
       "noConversations": "No se encontraron conversaciones",
       "noMessagesYet": "Aún no hay mensajes",
       "unknown": "Desconocido",
-      "newMessage": "Nuevo mensaje"
+      "newMessage": "Nuevo mensaje",
+      "channel": {
+        "whatsapp": "WhatsApp",
+        "instagram": "Instagram",
+        "webchat": "Chat web",
+        "form": "Formulario"
+      }
     },
     "messageThread": {
       "backToConversations": "Volver a las conversaciones",
@@ -2019,7 +2025,8 @@
       "deals": "Negocios y moneda",
       "inbox": "Bandeja de entrada",
       "members": "Miembros del equipo",
-      "api": "Claves de API"
+      "api": "Claves de API",
+      "channels": "Canales"
     },
     "groups": {
       "account": "Cuenta",
@@ -3048,5 +3055,42 @@
     "trial_ended": "Tu prueba gratis terminó. La cuenta es de solo lectura hasta que te suscribas.",
     "past_due": "Pago atrasado. La cuenta es de solo lectura hasta que se pague.",
     "canceled": "Tu suscripción fue cancelada. La cuenta es de solo lectura."
+  },
+  "Channels": {
+    "title": "Canales",
+    "description": "Recibe leads de Instagram Direct, del formulario y del chat de tu sitio web. Cada mensaje crea o reutiliza el lead y abre la conversación en la bandeja de entrada.",
+    "limitsNote": "Las respuestas en Instagram siguen la ventana de 24 horas de Instagram. Automatizaciones, flujos y el agente de IA siguen respondiendo solo conversaciones de WhatsApp.",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "save": "Guardar",
+    "saved": "Guardado",
+    "instagram": {
+      "title": "Instagram Direct",
+      "status": "Conectado: {username}",
+      "help": "Usa una cuenta profesional de Instagram y un token de la API de Instagram con inicio de sesión de Instagram (permiso instagram_business_manage_messages). En la app de Meta, configura el webhook de abajo con el token de verificación de INSTAGRAM_VERIFY_TOKEN y suscríbete a \"messages\".",
+      "webhookUrl": "URL del webhook",
+      "token": "Token de acceso de Instagram",
+      "connect": "Conectar",
+      "replace": "Cambiar token",
+      "disconnect": "Desconectar Instagram",
+      "connected": "Instagram conectado",
+      "connectedNoWebhook": "Instagram conectado, pero la suscripción al webhook falló. Revisa la app de Meta."
+    },
+    "sites": {
+      "title": "Formulario y chat del sitio",
+      "help": "Registra tu sitio, pega el código del chat al final de la página, antes del cierre de body y/o usa el código del formulario. Solo los dominios de la lista pueden enviar.",
+      "namePlaceholder": "Nombre del sitio, p. ej.: Sitio principal",
+      "add": "Añadir sitio",
+      "chat": "Chat en el sitio",
+      "form": "Formulario",
+      "widgetCode": "Código del chat",
+      "formCode": "Código del formulario (ejemplo)",
+      "origins": "Dominios permitidos (uno por línea)",
+      "originsHelp": "Una lista vacía acepta cualquier dominio. Usa *.tudominio.com para subdominios.",
+      "welcome": "Mensaje de bienvenida",
+      "rotateKey": "Nueva clave",
+      "confirmRotate": "¿Generar una clave nueva? El código antiguo deja de funcionar de inmediato.",
+      "confirmDelete": "¿Eliminar el sitio {name}? Su chat y su formulario dejan de funcionar."
+    }
   }
 }
