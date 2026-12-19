@@ -1,6 +1,25 @@
 # Replika CRM v2 — módulo de Marketing (SDD)
 
-Estado de proposta. A [especificação v2](../spec-v2.md) continua vigente. Este complemento detalha RF03, RF05–08, RF10, RF12, RF13 e RNF01–04. Mudança de escopo muda o documento primeiro. Implementação depende de aprovação escrita do responsável pelo produto.
+Especificação aprovada para a fase 1. A [especificação v2](../spec-v2.md) continua vigente. Este complemento detalha RF03, RF05–08, RF10, RF12, RF13 e RNF01–04. Mudança de escopo muda o documento primeiro. Implementação depende de aprovação escrita do responsável pelo produto.
+
+## Revisão do canal de e-mail da fase 1
+
+**Fase 1 em produção: PARCIAL**. Captura implantada. Canal de e-mail ausente.
+Esta revisão substitui as instruções de SMTP próprio, IMAP, VERP e VPS para
+RF-MKT-007/008/010/011. A operação usa a API transacional Brevo somente para
+confirmação e boas-vindas. Campanhas em massa ficam fora deste transporte.
+
+- RF-MKT-007 exige vínculo da conta ao domínio pelo operador, autenticação
+  e verificação no Brevo, aprovações contratual e técnica, reputação recente,
+  cota por conta e chave geral de envio desligada por padrão. O provedor
+  gerencia o IP, o retorno e a assinatura. Nenhum fallback para SMTP.
+- RF-MKT-008 preserva EmailTransport, reserva exclusiva, consentimento,
+  cotas e resultado incerto sem reenvio automático.
+- RF-MKT-010/011 exigem Bearer, vínculo da entrega ao destinatário e
+  deduplicação transacional. Descadastro, denúncia e bounce permanente
+  suprimem imediatamente. Bounce temporário conserva a política da 086.
+  Abertura e clique dependem do consentimento de análise da mesma captura.
+  A recepção de eventos funciona mesmo com saídas desligadas.
 
 ## Base verificada em main, 7e6619f
 

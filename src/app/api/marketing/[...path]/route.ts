@@ -1,7 +1,8 @@
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/channels/admin-client'
 import { uuid, mac } from '@/lib/marketing/core'
-import { inspectDomain, validHost, permitted } from '@/lib/marketing/domains'
+import { validHost } from '@/lib/marketing/domains'
+import { authenticatedDomains } from '@/lib/marketing/brevo'
 type Context = { params: Promise<{ path: string[] }> }
 const bad = (status = 422) =>
   Response.json({ error: 'Confira as permissões, o domínio e os campos obrigatórios.' }, { status })
@@ -97,21 +98,18 @@ export async function POST(req: Request, { params }: Context) {
     if (path.join('/') === 'domains') {
       const host = str(body.host, 254).toLowerCase()
       if (!validHost(host)) return bad()
-      if (process.env.MARKETING_HOST === host && process.env.MARKETING_ACCOUNT_ID !== a)
-        return bad(403)
-      const { data: old } = await db
+      const { data: old, error: lookupError } = await db
         .from('mkt_domains')
-        .select('id,status')
+        .select('id,status,email_provider')
         .eq('account_id', a)
+        .eq('purpose', 'email')
         .eq('host', host)
         .maybeSingle()
-      const diagnostics = await inspectDomain(host)
+      if (lookupError) return bad(503)
+      const approved = old?.email_provider === 'brevo'
+      const diagnostics = { Brevo: approved && (await authenticatedDomains()).has(host) }
       const status =
-        old?.status === 'paused'
-          ? 'paused'
-          : Object.values(diagnostics).every(Boolean) && permitted(a, host)
-            ? 'verified'
-            : 'pending'
+        old?.status === 'paused' ? 'paused' : diagnostics.Brevo ? 'verified' : 'pending'
       const values = { status, diagnostics, checked_at: new Date().toISOString() }
       const q = old
         ? db.from('mkt_domains').update(values).eq('id', old.id).eq('account_id', a)
