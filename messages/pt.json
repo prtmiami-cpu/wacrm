@@ -3036,5 +3036,17 @@
       "metaApiStatus": "Erro da API da Meta: {status}",
       "syncFailed": "Falha ao sincronizar os modelos"
     }
+  },
+  "AuthGoogle": {
+    "continue": "Continuar com Google",
+    "redirecting": "Abrindo o Google…",
+    "or": "ou"
+  },
+  "TrialBanner": {
+    "trialDaysLeft": "Teste grátis: {days, plural, one {falta # dia} other {faltam # dias}}.",
+    "graceDaysLeft": "O pagamento falhou. Regularize em até {days, plural, one {# dia} other {# dias}} para manter o acesso completo.",
+    "trial_ended": "Seu teste grátis terminou. A conta está só leitura até você assinar.",
+    "past_due": "Pagamento em atraso. A conta está só leitura até o pagamento.",
+    "canceled": "Sua assinatura foi cancelada. A conta está só leitura."
   }
 }

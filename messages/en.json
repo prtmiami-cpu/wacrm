@@ -3036,5 +3036,17 @@
       "metaApiStatus": "Meta API error: {status}",
       "syncFailed": "Failed to sync templates"
     }
+  },
+  "AuthGoogle": {
+    "continue": "Continue with Google",
+    "redirecting": "Opening Google…",
+    "or": "or"
+  },
+  "TrialBanner": {
+    "trialDaysLeft": "Free trial: {days, plural, one {# day} other {# days}} left.",
+    "graceDaysLeft": "Payment failed. Update it within {days, plural, one {# day} other {# days}} to keep full access.",
+    "trial_ended": "Your free trial has ended. The account is read-only until you subscribe.",
+    "past_due": "Payment is overdue. The account is read-only until it is paid.",
+    "canceled": "Your subscription is canceled. The account is read-only."
   }
 }

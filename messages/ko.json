@@ -3036,5 +3036,17 @@
       "metaApiStatus": "Meta API 오류: {status}",
       "syncFailed": "템플릿을 동기화하지 못했습니다"
     }
+  },
+  "AuthGoogle": {
+    "continue": "Google로 계속하기",
+    "redirecting": "Google 여는 중…",
+    "or": "또는"
+  },
+  "TrialBanner": {
+    "trialDaysLeft": "무료 체험: {days}일 남음.",
+    "graceDaysLeft": "결제에 실패했습니다. 전체 이용을 유지하려면 {days}일 안에 결제 정보를 업데이트하세요.",
+    "trial_ended": "무료 체험이 끝났습니다. 구독할 때까지 계정은 읽기 전용입니다.",
+    "past_due": "결제가 연체되었습니다. 결제될 때까지 계정은 읽기 전용입니다.",
+    "canceled": "구독이 취소되었습니다. 계정은 읽기 전용입니다."
   }
 }
