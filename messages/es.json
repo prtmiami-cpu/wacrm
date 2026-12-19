@@ -41,7 +41,8 @@
     "defaultAvatar": "Avatar",
     "menuProfile": "Perfil",
     "menuSettings": "Configuración",
-    "menuSignOut": "Cerrar sesión"
+    "menuSignOut": "Cerrar sesión",
+    "tasks": "Tareas"
   },
   "Header": {
     "dashboard": "Panel",
@@ -825,7 +826,9 @@
     "card": {
       "noContact": "Sin contacto",
       "won": "Ganado",
-      "lost": "Perdido"
+      "lost": "Perdido",
+      "score": "Puntos {score}",
+      "scoreTitle": "Puntuación del lead: etapa, actividad reciente, valor y fecha de cierre"
     },
     "form": {
       "editDeal": "Editar negocio",
@@ -868,7 +871,19 @@
       "toastMarkedLost": "Marcado como perdido",
       "toastReopened": "Negocio reabierto",
       "toastFailedDelete": "Error al eliminar el negocio",
-      "toastDeleted": "Negocio eliminado"
+      "toastDeleted": "Negocio eliminado",
+      "lossReasonLabel": "¿Por qué se perdió?",
+      "lossDetailPlaceholder": "Detalles (opcional)",
+      "confirmLost": "Confirmar pérdida",
+      "lostBecause": "Perdido: {reason}",
+      "lossReasons": {
+        "price": "Precio",
+        "competitor": "Eligió a un competidor",
+        "noResponse": "Dejó de responder",
+        "noInterest": "Sin interés",
+        "timing": "Mal momento",
+        "other": "Otro"
+      }
     },
     "settings": {
       "managePipeline": "Administrar pipeline",
@@ -3048,5 +3063,34 @@
     "trial_ended": "Tu prueba gratis terminó. La cuenta es de solo lectura hasta que te suscribas.",
     "past_due": "Pago atrasado. La cuenta es de solo lectura hasta que se pague.",
     "canceled": "Tu suscripción fue cancelada. La cuenta es de solo lectura."
+  },
+  "Tasks": {
+    "title": "Tareas",
+    "subtitle": "Seguimientos con fecha límite para ti y tu equipo.",
+    "viewList": "Lista",
+    "viewWeek": "Semana",
+    "titlePlaceholder": "¿Qué hay que hacer?",
+    "dueLabel": "Fecha límite",
+    "assigneeLabel": "Responsable",
+    "unassigned": "Sin responsable",
+    "add": "Añadir tarea",
+    "empty": "Aún no hay tareas.",
+    "markDone": "Marcar como hecha",
+    "markOpen": "Marcar como pendiente",
+    "delete": "Eliminar tarea",
+    "prevWeek": "Semana anterior",
+    "nextWeek": "Semana siguiente",
+    "today": "Hoy",
+    "dealTasks": "Tareas",
+    "bucket": {
+      "overdue": "Atrasadas",
+      "today": "Hoy",
+      "upcoming": "Próximas",
+      "done": "Hechas"
+    },
+    "toastFailedLoad": "No se pudieron cargar las tareas",
+    "toastFailedCreate": "No se pudo crear la tarea",
+    "toastFailedUpdate": "No se pudo actualizar la tarea",
+    "toastFailedDelete": "No se pudo eliminar la tarea"
   }
 }

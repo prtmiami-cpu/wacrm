@@ -409,11 +409,29 @@ export interface Deal {
   notes?: string;
   expected_close_date?: string;
   status?: DealStatus;
+  /** Why the deal was lost (migration 071). NULL unless status is 'lost'. */
+  lost_reason?: string | null;
   created_at: string;
   updated_at?: string;
   contact?: Contact;
   stage?: PipelineStage;
   assignee?: Profile;
+}
+
+/** A to-do with a due time (migration 071). */
+export interface Task {
+  id: string;
+  account_id: string;
+  created_by: string | null;
+  assigned_to: string | null;
+  contact_id: string | null;
+  deal_id: string | null;
+  title: string;
+  notes: string | null;
+  due_at: string;
+  done_at: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export type BroadcastStatus = 'draft' | 'scheduled' | 'sending' | 'sent' | 'failed';

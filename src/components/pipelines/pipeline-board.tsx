@@ -16,6 +16,7 @@ import {
 } from "@dnd-kit/core";
 import type { Deal, PipelineStage } from "@/types";
 import { DealCard } from "./deal-card";
+import { leadScore } from "@/lib/deals/lead-score";
 import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
@@ -53,6 +54,35 @@ export function PipelineBoard({
       if (bucket) bucket.push(deal);
     }
     return map;
+  }, [sortedStages, deals]);
+
+  // Lead score per deal (0–100), shown on each card.
+  const scores = useMemo(() => {
+    const index = new Map(sortedStages.map((s, i) => [s.id, i]));
+    const maxValue = deals.reduce(
+      (m, d) => (d.status === "open" || !d.status ? Math.max(m, Number(d.value || 0)) : m),
+      0,
+    );
+    const now = new Date();
+    const out = new Map<string, number>();
+    for (const d of deals) {
+      out.set(
+        d.id,
+        leadScore(
+          {
+            status: d.status,
+            stageIndex: index.get(d.stage_id) ?? 0,
+            stageCount: sortedStages.length,
+            value: Number(d.value || 0),
+            maxValue,
+            updatedAt: d.updated_at ?? d.created_at,
+            expectedCloseDate: d.expected_close_date,
+          },
+          now,
+        ),
+      );
+    }
+    return out;
   }, [sortedStages, deals]);
 
   const sensors = useSensors(
@@ -119,6 +149,7 @@ export function PipelineBoard({
               currency={defaultCurrency}
               onAddDeal={onAddDeal}
               onEditDeal={onEditDeal}
+              scores={scores}
             />
           );
         })}
@@ -138,6 +169,7 @@ export function PipelineBoard({
                 sortedStages.find((s) => s.id === activeDeal.stage_id) ?? null
               }
               onEdit={() => {}}
+              score={scores.get(activeDeal.id)}
               isOverlay
             />
           </div>
@@ -193,6 +225,7 @@ function StageColumn({
   currency,
   onAddDeal,
   onEditDeal,
+  scores,
 }: {
   stage: PipelineStage;
   deals: Deal[];
@@ -200,6 +233,7 @@ function StageColumn({
   currency: string;
   onAddDeal: (stageId: string) => void;
   onEditDeal: (deal: Deal) => void;
+  scores: Map<string, number>;
 }) {
   const t = useTranslations("Pipelines.board");
   const { setNodeRef, isOver } = useDroppable({ id: stage.id });
@@ -248,6 +282,7 @@ function StageColumn({
               deal={deal}
               stage={stage}
               onEdit={onEditDeal}
+              score={scores.get(deal.id)}
             />
           ))
         )}
@@ -270,10 +305,12 @@ function DraggableDealCard({
   deal,
   stage,
   onEdit,
+  score,
 }: {
   deal: Deal;
   stage: PipelineStage;
   onEdit: (deal: Deal) => void;
+  score?: number;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: deal.id,
@@ -286,7 +323,7 @@ function DraggableDealCard({
       {...attributes}
       style={{ opacity: isDragging ? 0.3 : 1, touchAction: "none" }}
     >
-      <DealCard deal={deal} stage={stage} onEdit={onEdit} />
+      <DealCard deal={deal} stage={stage} onEdit={onEdit} score={score} />
     </div>
   );
 }

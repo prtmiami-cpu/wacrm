@@ -41,7 +41,8 @@
     "defaultAvatar": "Avatar",
     "menuProfile": "Profile",
     "menuSettings": "Settings",
-    "menuSignOut": "Sign out"
+    "menuSignOut": "Sign out",
+    "tasks": "Tasks"
   },
   "Header": {
     "dashboard": "Dashboard",
@@ -825,7 +826,9 @@
     "card": {
       "noContact": "No contact",
       "won": "Won",
-      "lost": "Lost"
+      "lost": "Lost",
+      "score": "Score {score}",
+      "scoreTitle": "Lead score: stage, recent activity, value and close date"
     },
     "form": {
       "editDeal": "Edit Deal",
@@ -868,7 +871,19 @@
       "toastMarkedLost": "Marked as lost",
       "toastReopened": "Deal reopened",
       "toastFailedDelete": "Failed to delete deal",
-      "toastDeleted": "Deal deleted"
+      "toastDeleted": "Deal deleted",
+      "lossReasonLabel": "Why was it lost?",
+      "lossDetailPlaceholder": "Details (optional)",
+      "confirmLost": "Confirm lost",
+      "lostBecause": "Lost: {reason}",
+      "lossReasons": {
+        "price": "Price",
+        "competitor": "Chose a competitor",
+        "noResponse": "Stopped responding",
+        "noInterest": "Not interested",
+        "timing": "Bad timing",
+        "other": "Other"
+      }
     },
     "settings": {
       "managePipeline": "Manage Pipeline",
@@ -3048,5 +3063,34 @@
     "trial_ended": "Your free trial has ended. The account is read-only until you subscribe.",
     "past_due": "Payment is overdue. The account is read-only until it is paid.",
     "canceled": "Your subscription is canceled. The account is read-only."
+  },
+  "Tasks": {
+    "title": "Tasks",
+    "subtitle": "Follow-ups with a due date for you and your team.",
+    "viewList": "List",
+    "viewWeek": "Week",
+    "titlePlaceholder": "What needs to be done?",
+    "dueLabel": "Due",
+    "assigneeLabel": "Assignee",
+    "unassigned": "Unassigned",
+    "add": "Add task",
+    "empty": "No tasks yet.",
+    "markDone": "Mark as done",
+    "markOpen": "Mark as not done",
+    "delete": "Delete task",
+    "prevWeek": "Previous week",
+    "nextWeek": "Next week",
+    "today": "Today",
+    "dealTasks": "Tasks",
+    "bucket": {
+      "overdue": "Overdue",
+      "today": "Today",
+      "upcoming": "Upcoming",
+      "done": "Done"
+    },
+    "toastFailedLoad": "Could not load tasks",
+    "toastFailedCreate": "Could not create the task",
+    "toastFailedUpdate": "Could not update the task",
+    "toastFailedDelete": "Could not delete the task"
   }
 }
