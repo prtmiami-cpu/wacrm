@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import { requireRole as role } from '@/lib/auth/account'
 import { GET as history } from '@/app/api/marketing/contacts/[contactId]/events/route'
 import { GET as report } from '@/app/api/marketing/reports/route'
 import { POST as publish } from '@/app/api/marketing/assets/[assetId]/publish/route'
@@ -6,16 +7,32 @@ import { POST as createForm } from '@/app/api/marketing/assets/route'
 import { POST as domain } from '@/app/api/marketing/domains/route'
 import { POST as privacy } from '@/app/api/marketing/privacy/requests/route'
 
-const { role, rpc, from, authenticatedDomains } = vi.hoisted(() => ({
-  role: vi.fn(),
+const { createClient, rpc, from, authenticatedDomains } = vi.hoisted(() => ({
+  createClient: vi.fn(),
   rpc: vi.fn(),
   from: vi.fn(),
   authenticatedDomains: vi.fn(),
 }))
-vi.mock('@/lib/auth/account', () => ({
-  requireRole: role,
-  toErrorResponse: () => new Response(null, { status: 403 }),
-}))
+vi.mock('@/lib/supabase/server', () => ({ createClient }))
+vi.mock(import('@/lib/auth/account'), async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ...actual, requireRole: vi.fn(actual.requireRole) }
+})
+function session(accountRole: 'owner' | 'admin' | 'viewer' | null) {
+  createClient.mockResolvedValue({
+    auth: { getUser: async () => ({ data: { user: accountRole ? { id: 'actor' } : null } }) },
+    from: (table: string) => ({
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: async () => ({
+        data:
+          table === 'profiles'
+            ? { account_id: 'tenant', account_role: accountRole }
+            : { id: 'tenant', name: 'Tenant' },
+      }),
+    }),
+  })
+}
 vi.mock('@/lib/channels/admin-client', () => ({ supabaseAdmin: () => ({ rpc, from }) }))
 vi.mock('@/lib/marketing/brevo', () => ({ authenticatedDomains }))
 const id = '22222222-2222-4222-8222-222222222222'
@@ -40,7 +57,7 @@ const query = {
 }
 beforeEach(() => {
   vi.clearAllMocks()
-  role.mockResolvedValue({ accountId: 'tenant', userId: 'actor' })
+  session('owner')
   rpc.mockResolvedValue({ data: true })
   from.mockReturnValue(query)
 })
@@ -100,10 +117,61 @@ it('preserves a paused sender when authenticating its domain', async () => {
 })
 it('keeps verified privacy exports available to owners without billing and excludes secrets', async () => {
   const body = { action: 'export', protocol: 'reference', contact: id, verified: true }
-  role.mockRejectedValueOnce(new Error('denied'))
+  session('admin')
   expect((await privacy(post(body))).status).toBe(403)
   expect(from).not.toHaveBeenCalled()
+  session('owner')
   expect((await (await privacy(post(body))).json()).contacts).toEqual([{ kind: 'conversion' }])
   expect(role).toHaveBeenCalledWith('owner')
   expect(rpc).not.toHaveBeenCalled()
+})
+
+it('returns 401 without a session before accessing reports', async () => {
+  session(null)
+  expect((await report()).status).toBe(401)
+  expect(from).not.toHaveBeenCalled()
+  expect(rpc).not.toHaveBeenCalled()
+})
+
+it('rejects a viewer before the admin billing check or publication', async () => {
+  session('viewer')
+  const response = await publish(post({}), { params: Promise.resolve({ assetId: id }) })
+  expect(response.status).toBe(403)
+  expect(rpc).not.toHaveBeenCalled()
+})
+
+it('returns no events for a foreign contact even when the viewer knows its ID', async () => {
+  session('viewer')
+  const rows = [
+    { account_id: 'other', contact_id: id, kind: 'conversion' },
+    { account_id: 'tenant', contact_id: crypto.randomUUID(), kind: 'confirm' },
+  ]
+  from.mockImplementationOnce(() => {
+    let matches = rows
+    return {
+      select: vi.fn().mockReturnThis(),
+      eq(field: 'account_id' | 'contact_id', value: string) {
+        matches = matches.filter((row) => row[field] === value)
+        return this
+      },
+      order: vi.fn().mockReturnThis(),
+      limit: () => ({ data: matches }),
+    }
+  })
+  const response = await history(new Request(origin), {
+    params: Promise.resolve({ contactId: id }),
+  })
+  expect(response.status).toBe(200)
+  expect(await response.json()).toEqual([])
+})
+
+it('returns 404 for an asset outside the authenticated account and 409 for other conflicts', async () => {
+  session('admin')
+  const action = () =>
+    publish(post({ accountId: 'other' }), { params: Promise.resolve({ assetId: id }) })
+  rpc.mockResolvedValueOnce({ data: true }).mockResolvedValueOnce({ error: { code: 'P0002' } })
+  expect((await action()).status).toBe(404)
+  expect(rpc).toHaveBeenLastCalledWith('mkt_publish', { a: 'tenant', asset: id, actor: 'actor' })
+  rpc.mockResolvedValueOnce({ data: true }).mockResolvedValueOnce({ error: { code: '23505' } })
+  expect((await action()).status).toBe(409)
 })

@@ -13,14 +13,12 @@ export interface Sender {
   sending_enabled: boolean
   contract_approved: boolean
   technical_approved: boolean
-  reputation_checked_at: string | null
   daily_limit: number
   status: string
   checked_at: string | null
 }
 
 export function allowed(sender: Sender) {
-  const age = Date.now() - Date.parse(sender.reputation_checked_at ?? '')
   const check = Date.now() - Date.parse(sender.checked_at ?? '')
   return (
     process.env.MARKETING_SEND_ENABLED === 'true' &&
@@ -34,8 +32,6 @@ export function allowed(sender: Sender) {
     sender.status === 'verified' &&
     validHost(sender.host) &&
     /^[a-z0-9][a-z0-9_+-]{0,63}$/.test(sender.sender_local) &&
-    age >= 0 &&
-    age < 86400000 &&
     check >= 0 &&
     check < 86400000
   )

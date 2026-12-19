@@ -5,7 +5,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ ass
     const { assetId } = await params
     if (!uuid(assetId)) return badRequest(404)
     const { data, error } = await db.rpc('mkt_publish', { a: accountId, asset: assetId, actor })
-    if (error) return badRequest(409)
+    if (error) return badRequest(error.code === 'P0002' ? 404 : 409)
     const url = new URL('/f/' + data, request.url).href
     return Response.json({
       url,

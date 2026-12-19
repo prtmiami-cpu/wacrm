@@ -3,11 +3,11 @@
 Escopo de [RF-MKT-001 a RF-MKT-012](spec.md). A publicação do formulário permite capturar pedidos com o transporte bloqueado. A confirmação por e-mail e as boas-vindas dependem da liberação do transporte. O número da fila não comprova entrega final.
 
 **Fase 1 em produção: PARCIAL**. Canal de e-mail ausente. A publicação
-do PR não autoriza envio. O procedimento abaixo é para a versão com a 087.
+do PR não autoriza envio. O procedimento abaixo é para a versão com a 088.
 
 ## Homologação
 
-1. Em banco isolado com o esquema até 085, aplicar 086_marketing_capture.sql e 087_marketing_brevo.sql, nessa ordem, antes da versão de aplicação. No projeto existente, verificar o histórico primeiro. Não repetir a migration em um banco já atualizado.
+1. Em banco isolado com o esquema até 085, aplicar 086_marketing_capture.sql, 087_marketing_brevo.sql e 088_brevo_domain_verification.sql, nessa ordem, antes da versão de aplicação. No projeto existente, verificar o histórico primeiro. Não repetir a migration em um banco já atualizado.
 2. Configurar uma conta de teste com plano válido, um canal do site habilitado para formulário, origem HTTPS explícita e um funil com etapa. A incorporação é restrita pelo navegador via frame-ancestors. Lista vazia só permite o próprio aplicativo. Passar os parâmetros UTM na URL do iframe quando houver consentimento para medição.
 3. Definir o segredo estável de Marketing antes da primeira captura. A ausência dele usa a chave de criptografia da instalação como base de derivação. Não trocar a base sem planejar a preservação dos bloqueios e dos links existentes.
 4. Em Marketing, verificar o subdomínio, selecionar canal, funil, etapa e campos, preencher aviso e boas-vindas, revisar o rascunho e publicar. O remetente de Marketing é separado de autenticação e cobrança. Não alterar os MX da raiz.
@@ -72,9 +72,12 @@ Validar esses limites, os parâmetros e o isolamento por conta com testes de rot
    do destinatário da reserva. Não usa conta declarada pelo evento.
    Repetições retornam 204. Falha temporária do banco retorna 503.
 5. Antes de qualquer liberação, exigir autorização explícita, revisão de
-   consentimento e fila antiga, homologação, limites do plano e reputação.
+   consentimento e fila antiga, homologação, limites do plano e domínio verificado.
    O bloqueio global e sending_enabled são independentes de contract_approved,
-   technical_approved e reputation_checked_at (validade de 24 horas).
+   technical_approved e da verificação automática do domínio no Brevo
+   (`checked_at` com menos de 24 h). A 088 remove a data manual de reputação
+   do IP, gerenciado pelo provedor. Manter a pausa automática por devoluções
+   permanentes e denúncias (RF-MKT-023).
    HTTP 201 indica aceite. Resultado ambíguo exige conciliação manual.
    Os limites móveis da 086 continuam em vigor.
 6. Para suspender, desligar sending_enabled por conta e manter a recepção de

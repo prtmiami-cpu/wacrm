@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { MarketingCronError, logMarketingFailure } from './cron-error'
 import { mac } from './core'
 import { allowed, authenticatedDomains, brevoTransport, type Sender } from './brevo'
 import { letter, classify, type EmailTransport } from './mail'
@@ -21,7 +22,7 @@ export async function drain(
     .lte('due_at', new Date().toISOString())
     .order('due_at')
     .limit(8)
-  if (error) throw new Error('Queue unavailable')
+  if (error) throw new MarketingCronError('QUEUE_LOOKUP', accountId)
   let sent = 0
   for (const delivery of queue) {
     if (Date.now() >= deadline) break
@@ -62,7 +63,7 @@ export async function drain(
       msg: message.messageId,
       verp: mac('verp', mac('return', delivery.id)),
     })
-    if (err) throw new Error('Reservation unavailable')
+    if (err) throw new MarketingCronError('RESERVATION', accountId)
     if (!reserved) continue
     let status = 'accepted',
       reason: string | null = null,
@@ -91,7 +92,7 @@ export async function drain(
       .eq('account_id', accountId)
       .eq('id', delivery.id)
       .eq('status', 'leased')
-    if (saved.error) throw new Error('Unconfirmed dispatch')
+    if (saved.error) throw new MarketingCronError('DISPATCH_RESULT', accountId)
     await db.from('mkt_events').insert({
       account_id: accountId,
       contact_id: delivery.contact_id,
@@ -122,12 +123,20 @@ export async function marketingCron(db: SupabaseClient) {
     .eq('purpose', 'email')
     .eq('email_provider', 'brevo')
     .order('checked_at', { nullsFirst: true })
-  if (error) throw new Error('Sender lookup failed')
+  if (error) throw new MarketingCronError('SENDER_LOOKUP')
   if (!senders?.length) return
-  const verified = await authenticatedDomains().catch(() => null)
+  const verified = await authenticatedDomains().catch(() => {
+    logMarketingFailure(new MarketingCronError('DOMAIN_VERIFICATION'))
+    return null
+  })
   for (const sender of senders as Sender[]) {
     if (Date.now() >= deadline) break
-    await runAccount(db, sender, verified, deadline)
+    try {
+      await runAccount(db, sender, verified, deadline)
+    } catch (error) {
+      if (error instanceof MarketingCronError) throw error
+      throw new MarketingCronError('ACCOUNT_PROCESSING', sender.account_id)
+    }
   }
 }
 async function runAccount(
@@ -175,6 +184,10 @@ async function runAccount(
     .eq('email_provider', 'brevo')
     .select('*')
     .maybeSingle()
-  if (error || !current || !allowed(current)) return
+  if (error) {
+    logMarketingFailure(new MarketingCronError('DOMAIN_UPDATE', accountId))
+    return
+  }
+  if (!current || !allowed(current)) return
   await drain(db, accountId, current.id, current.host, brevoTransport(current), deadline)
 }
