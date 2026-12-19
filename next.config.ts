@@ -156,7 +156,12 @@ const nextConfig: NextConfig = {
         // assets (nosniff matters there) and /api/* (HSTS + referrer-
         // policy don't hurt).
         source: "/:path*",
-        headers: [...SECURITY_HEADERS],
+        headers: SECURITY_HEADERS.filter(h=>h.key !== "X-Frame-Options"),
+      },
+      {
+        // Public forms set their own per-site CSP frame-ancestors.
+        source: "/:path((?!f/).*)",
+        headers: [{ key: "X-Frame-Options", value: "DENY" }],
       },
     ];
   },

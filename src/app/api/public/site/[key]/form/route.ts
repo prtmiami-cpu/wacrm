@@ -1,3 +1,4 @@
+import {getClientIp} from '@/lib/rate-limit'
 import { supabaseAdmin } from '@/lib/channels/admin-client'
 import { gateSite, json, preflight } from '@/lib/site/http'
 import { validateFormSubmission } from '@/lib/site/public'
@@ -35,13 +36,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ key
   const contentLength = Number(request.headers.get('content-length') ?? 0)
   if (contentLength > 64 * 1024) return json(origin, { error: 'Envio grande demais' }, 413)
 
-  const parsed = validateFormSubmission(await readBody(request))
+  const body = await readBody(request)
+  const parsed = validateFormSubmission(body)
   if (!parsed.ok) {
     // Robô: responde como sucesso para não ensinar a burlar o campo-isca.
     if (parsed.reason === 'spam') return json(origin, { ok: true })
     return json(origin, { error: 'Dados inválidos', details: parsed.errors }, 400)
   }
 
+  if (body && typeof body === 'object' && 'asset' in body && 'requestId' in body) {
+    const { capture } = await import('@/lib/marketing/capture')
+    return capture(site, origin, parsed.value, body,getClientIp(request))
+  }
+  if (request.headers.has('x-marketing-form')) return json(origin, {error:'Oferta inválida'},422)
   const result = await submitSiteForm(supabaseAdmin(), site, parsed.value)
   if (!result) return json(origin, { error: 'Não foi possível registrar o envio' }, 500)
 

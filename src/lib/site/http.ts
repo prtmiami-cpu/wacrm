@@ -40,7 +40,9 @@ export async function gateSite(
   }
   const site = await loadSiteChannel(supabaseAdmin(), key)
   if (!site) return { ok: false, response: json(origin, { error: 'Site não encontrado' }, 404) }
-  if (!isOriginAllowed(origin, site.allowed_origins)) {
+  const embedded = bucket === 'form' && request.headers.get('x-marketing-form') === '1'
+    && origin === new URL(request.url).origin
+  if (!embedded && !isOriginAllowed(origin, site.allowed_origins)) {
     return { ok: false, response: json(origin, { error: 'Origem não autorizada' }, 403) }
   }
   return { ok: true, site, origin }
