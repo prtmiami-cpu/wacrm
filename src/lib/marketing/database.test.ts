@@ -21,7 +21,7 @@ test('marketing: migrations, isolation and funnel', async () => {
  create publication supabase_realtime;`)
   const dir = 'supabase/migrations/'
   for (const name of readdirSync(dir)
-    .filter((n) => n.endsWith('.sql') && Number(n.slice(0, 3)) <= 86)
+    .filter((n) => n.endsWith('.sql') && Number(n.slice(0, 3)) <= 87)
     .sort()) {
     try {
       await db.exec(readFileSync(dir + name, 'utf8'))
@@ -68,7 +68,14 @@ test('marketing: migrations, isolation and funnel', async () => {
   const contact = await value('select contact_id from mkt_permissions')
   const delivery = await value('select id from mkt_deliveries')
   const reserve = () =>
-    value(`select mkt_reserve('${a}','${domain}',50,'${delivery}','mid','verp')`)
+    value(
+      `select mkt_brevo_reserve('${a}','${domain}','${delivery}','<${delivery}@news.example.invalid>','verp')`
+    )
+  expect(await reserve()).toBe(false)
+  await db.exec(`update mkt_domains set email_provider='brevo', contract_approved=true,
+    technical_approved=true, diagnostics='{"Brevo":true}', reputation_checked_at=now() where id='${domain}'`)
+  expect(await reserve()).toBe(false)
+  await db.exec(`update mkt_domains set sending_enabled=true where id='${domain}'`)
   expect(await reserve()).toBe(true)
   expect(await reserve()).toBe(false)
   const mailbox: Letter[] = []
@@ -123,6 +130,32 @@ test('marketing: migrations, isolation and funnel', async () => {
     db.exec(`insert into mkt_assets(account_id,kind,revision,status,domain_id,blocks,family_id,settings)
  values('${b}','form',1,'draft','${domain}','{}',gen_random_uuid(),'{}')`)
   ).rejects.toThrow()
+  const feedback = (kind: string, recipient = 'test', mid = 'receipt') =>
+    value(
+      `select mkt_brevo_event('${delivery}','${recipient}','${mid}','${kind}','brevo:${kind}',now())`
+    )
+  await db.exec('set role authenticated')
+  await expect(feedback('delivered')).rejects.toThrow()
+  await db.exec('set role service_role')
+  expect(await feedback('delivered', 'wrong')).toBe(false)
+  expect(await feedback('delivered')).toBe(true)
+  expect(await feedback('delivered')).toBe(false)
+  expect(await feedback('complaint', 'test', 'other')).toBe(false)
+  expect(await feedback('open')).toBe(false)
+  expect(await feedback('click')).toBe(false)
+  await db.exec(`insert into mkt_permissions(account_id,contact_id,address_hmac,channel,purpose,policy_version,source,status,proof)
+    select account_id,contact_id,'analytics','analytics',purpose,policy_version,source,'granted',proof
+    from mkt_permissions where id='${perm}'`)
+  for (const kind of ['open', 'click', 'soft_bounce', 'unsubscribe', 'complaint', 'hard_bounce']) {
+    expect(await feedback(kind), kind).toBe(true)
+    expect(await feedback(kind), kind).toBe(false)
+    if (kind === 'unsubscribe')
+      expect(await value(`select status from mkt_permissions where id='${perm}'`)).toBe('revoked')
+    if (['complaint', 'hard_bounce'].includes(kind))
+      expect(await value(`select status from mkt_permissions where id='${perm}'`)).toBe(kind)
+  }
+  expect(await value(`select count(*) from mkt_events where account_id='${b}'`)).toBe(0)
+  await db.exec('reset role')
   await db.exec(
     `select mkt_preference('${perm}','unsubscribe');select mkt_preference('${perm}','unsubscribe')`
   )

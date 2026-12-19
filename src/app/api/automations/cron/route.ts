@@ -38,13 +38,13 @@ export async function GET(request: Request) {
   const requeued = await requeueStalledExecutions()
 
   const admin = supabaseAdmin()
-  if (process.env.MARKETING_SECRET || process.env.MARKETING_ACCOUNT_ID) {
+  if (process.env.MARKETING_SECRET || process.env.BREVO_API_KEY) {
     const {after} = await import('next/server')
     after(async()=>{
       try {
         const {marketingCron}=await import('@/lib/marketing/jobs')
         await marketingCron(admin)
-      } catch { console.error('[marketing] queue or mailbox unavailable') }
+      } catch { console.error('[marketing] queue or provider unavailable') }
     })
   }
   // Fire "deal entered stage" automations queued by migration 072.

@@ -2,9 +2,12 @@
 
 Escopo de [RF-MKT-001 a RF-MKT-012](spec.md). A publicação do formulário permite capturar pedidos com o transporte bloqueado. A confirmação por e-mail e as boas-vindas dependem da liberação do transporte. O número da fila não comprova entrega final.
 
+**Fase 1 em produção: PARCIAL**. Canal de e-mail ausente. A publicação
+do PR não autoriza envio. O procedimento abaixo é para a versão com a 087.
+
 ## Homologação
 
-1. Em banco isolado com o esquema até 085, aplicar 086_marketing_capture.sql antes da versão de aplicação. No projeto existente, verificar o histórico primeiro. Não repetir a migration em um banco já atualizado.
+1. Em banco isolado com o esquema até 085, aplicar 086_marketing_capture.sql e 087_marketing_brevo.sql, nessa ordem, antes da versão de aplicação. No projeto existente, verificar o histórico primeiro. Não repetir a migration em um banco já atualizado.
 2. Configurar uma conta de teste com plano válido, um canal do site habilitado para formulário, origem HTTPS explícita e um funil com etapa. A incorporação é restrita pelo navegador via frame-ancestors. Lista vazia só permite o próprio aplicativo. Passar os parâmetros UTM na URL do iframe quando houver consentimento para medição.
 3. Definir o segredo estável de Marketing antes da primeira captura. A ausência dele usa a chave de criptografia da instalação como base de derivação. Não trocar a base sem planejar a preservação dos bloqueios e dos links existentes.
 4. Em Marketing, verificar o subdomínio, selecionar canal, funil, etapa e campos, preencher aviso e boas-vindas, revisar o rascunho e publicar. O remetente de Marketing é separado de autenticação e cobrança. Não alterar os MX da raiz.
@@ -12,10 +15,45 @@ Escopo de [RF-MKT-001 a RF-MKT-012](spec.md). A publicação do formulário perm
 6. Rodar os testes em src/lib/marketing. O teste de banco usa PGlite com os papéis e esquemas auxiliares do Supabase simulados, aplica as migrations existentes, verifica RLS e testa o fluxo com caixa em memória. A suíte não envia e-mail real.
 7. Testar os direitos do titular apenas em contatos sintéticos. A exclusão do proprietário exige protocolo, identidade verificada e liberação de retenção. Ela remove o contato e suas conversas pelo relacionamento do CRM, mantém os negócios anonimizados e os contadores. Examinar separadamente referências externas, anexos e obrigações legais antes de atender um pedido real.
 
-## Limites operacionais
+## Canal Brevo
 
-- O piloto suporta um par conta/remetente por implantação. As demais contas mantêm dados independentes e não usam as credenciais do piloto. O cron de automações usa a etapa posterior à resposta para Marketing. Informar a conta e o host para processar a fila e a manutenção desse piloto.
-- O transporte fica desabilitado por padrão. A proibição contratual de marketing em massa continua válida. Manter as autorizações desativadas até comprovação contratual e técnica. A cota de 450 por hora não é autorização. Não há inscrição automática em programas de denúncia nem contratação de serviços.
-- Usar os nomes de configuração de .env.example somente no servidor. Conferir SPF, DKIM, DMARC com relatórios, retorno VERP, PTR, TLS, credenciais SMTP na porta 587, IMAP seguro na 993 e pastas Processados e Revisar. Validar assinatura DKIM efetiva no servidor. STARTTLS obrigatório. Caixa de retorno exclusiva com mensagens de teste e verificação de origem dos relatórios pelo servidor de correio.
-- A checagem de reputação é externa. Registrar o instante ISO 8601 em MARKETING_REPUTATION_CHECKED_AT apenas após avaliação favorável. Sem confirmação recente o transporte bloqueia. Escalonar a cota diária de 50 para 100, 250 e 500 depois de avaliar os indicadores. O sistema aplica o menor teto disponível. Não liberar mensagens antigas sem revisar consentimentos e pendências.
-- Conferir falhas e itens sem confirmação por domínio. Um aceite SMTP não garante entrega. Se a resposta se perder, conciliar pelo identificador sem repetir o envio. Se a política mudar, desativar o transporte imediatamente. Manter a migration e os registros para preservar supressões. Não fazer rollback destrutivo.
+1. Registrar o domínio de envio em Marketing. O operador vincula a conta ao
+   domínio por identificadores conferidos, com acesso administrativo ao banco.
+   A aprovação é exclusiva do operador, inclusive quando o usuário do CRM
+   é admin. A migration preserva RLS e não habilita nenhuma conta.
+
+   ```sql
+   update public.mkt_domains
+   set email_provider='brevo', sender_local='contato', daily_limit=50,
+       sending_enabled=false, technical_approved=false, contract_approved=false
+   where account_id=:account_id and id=:domain_id and purpose='email'
+     and host='news.example.com' and email_provider is null;
+   ```
+
+2. Autenticar o domínio no Brevo. Copiar do painel o TXT de verificação e
+   os seletores DKIM exatos. Manter um único DMARC. Não duplicar SPF nem
+   alterar MX da raiz. Verificar o remetente e a política de rastreamento.
+   Impedir rastreamento automático sem consentimento no provedor antes da
+   aprovação técnica. O CRM descarta aberturas e cliques sem consentimento.
+3. A credencial de plataforma é compartilhada entre domínios provisionados
+   pelo operador. Na Vercel, usar Sensitive em Production para BREVO_API_KEY
+   e BREVO_WEBHOOK_SECRET (aleatório independente, pelo menos 32 bytes).
+   MARKETING_SEND_ENABLED permanece false. Configurações da conta pertencem
+   a mkt_domains. O cron confere domínio autenticado e verificado via
+   [API oficial](https://developers.brevo.com/reference/get-domains).
+4. Após o deploy, registrar um [webhook transacional](https://developers.brevo.com/docs/transactional-webhooks)
+   sem lote em https://example.com/api/marketing/brevo com
+   [autenticação Bearer](https://developers.brevo.com/docs/secured-webhooks)
+   usando BREVO_WEBHOOK_SECRET. Selecionar entrega, abertura, clique,
+   bounce permanente e temporário, endereço inválido, spam e descadastro.
+   O receptor cruza message-id ou X-Mailin-custom assinado com o HMAC
+   do destinatário da reserva. Não usa conta declarada pelo evento.
+   Repetições retornam 204. Falha temporária do banco retorna 503.
+5. Antes de qualquer liberação, exigir autorização explícita, revisão de
+   consentimento e fila antiga, homologação, limites do plano e reputação.
+   O bloqueio global e sending_enabled são independentes de contract_approved,
+   technical_approved e reputation_checked_at (validade de 24 horas).
+   HTTP 201 indica aceite. Resultado ambíguo exige conciliação manual.
+   Os limites móveis da 086 continuam em vigor.
+6. Para suspender, desligar sending_enabled por conta e manter a recepção de
+   eventos. Preservar a migration e as supressões. Não ativar SMTP na VPS.

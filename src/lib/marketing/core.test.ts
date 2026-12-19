@@ -1,6 +1,6 @@
 import { test, expect, vi } from 'vitest'
 import { fieldsFor, ticket, verify, allowedLink, attribution, mac } from './core'
-import { permitted, validHost } from './domains'
+import { validHost } from './domains'
 import { classify, letter, parseReport, type EmailTransport } from './mail'
 const id = crypto.randomUUID(),
   host = 'news.example.invalid'
@@ -21,10 +21,10 @@ test('RF-MKT-006 and 010 bind proof to purpose and reject tampering', () => {
   expect(verify('confirm', proof + 'x')).toBeNull()
   expect(verify('unsubscribe', proof)).toBeNull()
 })
-test('RF-MKT-007 forbids release by DNS alone', () => {
+test('RF-MKT-007 validates sender host syntax', () => {
   expect(validHost(host)).toBe(true)
   expect(validHost('localhost')).toBe(false)
-  expect(permitted(id, host, { ...process.env, MARKETING_CONTRACT_APPROVED: 'false' })).toBe(false)
+  expect(validHost('sender@' + host)).toBe(false)
 })
 test('RF-MKT-008 simulated inbox receives purpose-bound links and one-click opt-out', async () => {
   const send = vi.fn(async (m: { messageId: string }) => m.messageId)

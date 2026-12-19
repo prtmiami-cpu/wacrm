@@ -1,16 +1,15 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { uuid, mac } from './core'
-import { inspectDomain, permitted } from './domains'
-import { letter, readMailbox, smtpTransport, classify, type EmailTransport } from './mail'
+import { mac } from './core'
+import { allowed, authenticatedDomains, brevoTransport, type Sender } from './brevo'
+import { letter, classify, type EmailTransport } from './mail'
 export async function drain(
   db: SupabaseClient,
   a: string,
   domain: string,
   host: string,
   transport: EmailTransport,
-  daily: number
+  deadline = Date.now() + 26000
 ) {
-  const start = Date.now()
   const { data: queue, error } = await db
     .from('mkt_deliveries')
     .select(
@@ -25,7 +24,7 @@ export async function drain(
   if (error) throw new Error('Queue unavailable')
   let sent = 0
   for (const d of queue) {
-    if (Date.now() - start > 26000) break
+    if (Date.now() >= deadline) break
     const single = <T>(x: T | T[]) => (Array.isArray(x) ? x[0] : x)
     const email = single(d.contacts)?.email?.trim().toLowerCase()
     const blocks = single(single(d.mkt_campaigns)?.mkt_assets)?.blocks
@@ -56,10 +55,9 @@ export async function drain(
       !!consent,
       blocks.links ?? []
     )
-    const { data: reserved, error: err } = await db.rpc('mkt_reserve', {
+    const { data: reserved, error: err } = await db.rpc('mkt_brevo_reserve', {
       a,
       domain,
-      daily,
       target: d.id,
       msg: m.messageId,
       verp: mac('verp', mac('return', d.id)),
@@ -69,8 +67,9 @@ export async function drain(
     let status = 'accepted',
       reason: string | null = null,
       minutes = 0
+    let receipt: string | undefined
     try {
-      await transport.send(m)
+      receipt = await transport.send(m)
       sent++
     } catch (error) {
       const result = classify(error, d.attempts + 1)
@@ -84,6 +83,7 @@ export async function drain(
       .update({
         status,
         error_code: reason,
+        ...(receipt ? { brevo_message_id: receipt } : {}),
         lease_until: null,
         due_at: retry,
         ...(status === 'queued' ? { dispatch_started_at: null } : {}),
@@ -92,17 +92,15 @@ export async function drain(
       .eq('id', d.id)
       .eq('status', 'leased')
     if (saved.error) throw new Error('Unconfirmed dispatch')
-    await db
-      .from('mkt_events')
-      .insert({
-        account_id: a,
-        contact_id: d.contact_id,
-        delivery_id: d.id,
-        kind: status,
-        occurred_at: new Date().toISOString(),
-        event_key: d.id + ':' + d.attempts,
-        attributes: { reason },
-      })
+    await db.from('mkt_events').insert({
+      account_id: a,
+      contact_id: d.contact_id,
+      delivery_id: d.id,
+      kind: status,
+      occurred_at: new Date().toISOString(),
+      event_key: d.id + ':' + d.attempts,
+      attributes: { reason },
+    })
     if (reason === 'hard_bounce')
       await db.rpc('mkt_feedback', { target: d.id, event_id: 'smtp:' + d.id, reason })
     if (reason === 'quota' || reason === 'auth') {
@@ -117,9 +115,28 @@ export async function drain(
   return sent
 }
 export async function marketingCron(db: SupabaseClient) {
-  const a = process.env.MARKETING_ACCOUNT_ID,
-    host = process.env.MARKETING_HOST
-  if (!uuid(a) || !host) return
+  const deadline = Date.now() + 37000
+  const { data: senders, error } = await db
+    .from('mkt_domains')
+    .select('*')
+    .eq('purpose', 'email')
+    .eq('email_provider', 'brevo')
+    .order('checked_at', { nullsFirst: true })
+  if (error) throw new Error('Sender lookup failed')
+  if (!senders?.length) return
+  const verified = await authenticatedDomains().catch(() => null)
+  for (const sender of senders as Sender[]) {
+    if (Date.now() >= deadline) break
+    await runAccount(db, sender, verified, deadline)
+  }
+}
+async function runAccount(
+  db: SupabaseClient,
+  d: Sender,
+  verified: Set<string> | null,
+  deadline: number
+) {
+  const a = d.account_id
   const now = Date.now()
   await db
     .from('mkt_counters')
@@ -138,38 +155,26 @@ export async function marketingCron(db: SupabaseClient) {
     .eq('account_id', a)
     .eq('status', 'pending')
     .lt('expires_at', new Date().toISOString())
-  const { data: d } = await db
-    .from('mkt_domains')
-    .select('id,status,checked_at')
-    .eq('account_id', a)
-    .eq('host', host)
-    .eq('purpose', 'email')
-    .maybeSingle()
-  if (!d) return
   await db
     .from('mkt_deliveries')
     .update({ status: 'unknown', error_code: 'lease_timeout' })
     .eq('account_id', a)
     .eq('status', 'leased')
     .lt('lease_until', new Date().toISOString())
-  if (!d.checked_at || Date.parse(d.checked_at) < now - 86400000) {
-    const diagnostics = await inspectDomain(host)
-    const status =
-      d.status === 'paused'
-        ? 'paused'
-        : Object.values(diagnostics).every(Boolean) && permitted(a, host)
-          ? 'verified'
-          : 'pending'
-    await db
-      .from('mkt_domains')
-      .update({ status, diagnostics, checked_at: new Date().toISOString() })
-      .eq('account_id', a)
-      .eq('id', d.id)
-  }
-  if (process.env.BOUNCE_IMAP_HOST && process.env.BOUNCE_IMAP_USER && process.env.BOUNCE_IMAP_PASS)
-    await readMailbox(db, a, host)
-  if (!permitted(a, host) || d.status !== 'verified') return
-  const daily = Number(process.env.MARKETING_DAILY_LIMIT || 50)
-  if (!Number.isInteger(daily) || daily < 1 || daily > 10800) return
-  await drain(db, a, d.id, host, smtpTransport(), daily)
+  if (!verified) return
+  const diagnostics = { Brevo: verified.has(d.host) }
+  const status = d.status === 'paused' ? 'paused' : diagnostics.Brevo ? 'verified' : 'pending'
+  const checked_at = new Date().toISOString()
+  const { data: current, error } = await db
+    .from('mkt_domains')
+    .update({ status, diagnostics, checked_at })
+    .eq('id', d.id)
+    .eq('account_id', a)
+    .eq('host', d.host)
+    .eq('status', d.status)
+    .eq('email_provider', 'brevo')
+    .select('*')
+    .maybeSingle()
+  if (error || !current || !allowed(current)) return
+  await drain(db, a, current.id, current.host, brevoTransport(current), deadline)
 }
