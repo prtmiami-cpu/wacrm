@@ -14,6 +14,10 @@ Base da [especificação](spec.md) e do [inventário](features.csv). Pesquisa em
 | R6 | https://www.rdstation.com/produtos/marketing/gestao/lead-scoring/ | Perfil e interesse, visitas e interações. Pesos próprios. |
 | R7 | https://www.rdstation.com/produtos/marketing/nutricao/mensagem-de-whatsapp/ | Canal de nutrição e modelos. O envio seguirá o contrato Meta do CRM. |
 
+## Aplicação no Replika
+
+Cada conta usa seus próprios domínios. No exemplo, news.example.com identifica as campanhas e lp.example.com serve páginas, pop-ups e medição na Vercel. O envio SMTP próprio depende de autorização contratual e comprovação dos serviços da VPS. Testar com simulador enquanto bloqueado. A [política de envio](https://suporte.hostgator.com.br/hc/pt-br/articles/30822248903827-Quais-s%C3%A3o-as-regras-para-envio-de-e-mails) impede campanhas em massa nas condições publicadas.
+
 ## Loop principal
 
 O visitante chega pelo anúncio, permite medição, envia o formulário e confirma o e-mail. A equipe encontra a conversão na ficha, nutre o contato e encaminha a oportunidade ao vendedor. A conversa no WhatsApp leva à venda. A origem e os eventos de entrega voltam ao relatório para ajustar o próximo público. Sem consentimento para medição, a captura continua sem histórico de navegação.
@@ -30,15 +34,15 @@ Todas as rotas são do Replika. Em cada linha, o último campo detalha a adapta�
 | S04 | /contacts?contact=[id] | Consultar ficha, eventos, tags e score | Sem eventos | Linha parcial | Histórico ordenado | Recarregar bloco | 404 entre contas | Abas |
 | S05 | /marketing/audiences | Definir lista ou regras e contar | Novo público | Calculando | Contagem e amostra | Regra inválida | Leitura | Grupos dobráveis |
 | S06 | /marketing/email | Compor com biblioteca, blocos e prévia | Escolher modelo | Abrindo versão | Rascunho salvo | Revisão em conflito | Prévia | Mover acima ou abaixo |
-| S07 | /marketing/email/[id]/send | Revisar assunto A/B, destinatários, fuso | Falta público | Estimativa | Resumo e envio | Cota excedida | Envio bloqueado | Resumo fixo |
-| S08 | /marketing/reports | Medir por campanha, variante e período | Sem dados | Calculando | Taxas e totais | Dados atrasados | 403 | Tabela rolável |
+| S07 | /marketing/email/[id]/send | Revisar assunto A/B, destinatários, fuso | Falta público | Estimativa | Resumo e envio | Cota ou contrato bloqueado | Envio bloqueado | Resumo fixo |
+| S08 | /marketing/reports | Medir por campanha, variante e período | Sem dados | Calculando | Aceites, devoluções e cobertura | Dados atrasados | 403 | Tabela rolável |
 | S09 | /automations | Desenhar gatilho, ramos e saída | Novo fluxo | Carregar grafo | Versão ativa | Nó inválido | Somente leitura | Passos em lista |
 | S10 | /automations?report=[id] | Inspecionar etapa, espera e falhas | Sem execuções | Consultando | Contagem por nó | Falha com motivo | Ocultar detalhes | Acordeão |
 | S11 | /pipelines | Receber negócio, atribuir e ganhar | Configurar etapa | Colunas parciais | Cartão com dono | Etapa removida | Leitura | Uma etapa |
 | S12 | /inbox | Atender no WhatsApp com modelos e histórico | Sem conversa | Sincronizando | Mensagem e recibo | Modelo rejeitado | Sem envio | Conversa cheia |
 | S13 | /marketing/pages | Editar página, pop-up, SEO e obrigado | Escolher modelo | Prévia pendente | URL publicada | Slug ocupado | Só prévia | Prévia estreita |
 | S14 | /p/[slug] | Visitar página, abrir pop-up e concluir | Conteúdo sem oferta | HTML inicial | Formulário e obrigado | Alternativa sem script | 404 | Fechar acessível |
-| S15 | /settings/marketing | Verificar DNS, instalação, reputação e bloqueios | Conectar domínio | Verificando | Indicadores e status | DNS divergente | 403 | Copiar registro |
+| S15 | /settings/marketing | Verificar DNS, instalação, reputação e bloqueios | Conectar domínio | Verificando | Indicadores e status | DNS, SMTP ou IMAP indisponível | 403 | Copiar registro |
 | S16 | /marketing/scoring | Definir pesos, limites e destino | Criar regra | Simulando | Distribuição | Peso inválido | Leitura | Controles numéricos |
 | S17 | /preferences/[token] | Confirmar ou revogar finalidade | Escolher ação | Validando | Recibo genérico | Link vencido | Sem dados pessoais | Botões largos |
 
@@ -55,7 +59,7 @@ Todas as rotas são do Replika. Em cada linha, o último campo detalha a adapta�
 | F07 | S15 → S13 → S14 → S02 | Verificar domínio → escolher modelo → editar SEO e obrigado → configurar pop-up → publicar → abrir → enviar | DNS pendente, bloqueador, colisão de slug |
 | F08 | S15 → S14 → S04 → S08 | Copiar script → permitir medição → visitar → converter → conferir origem | Sem cookies, rejeição, retorno direto |
 | F09 | S16 → S04 → S11 → S12 | Ajustar pesos → simular → publicar → conferir qualificação → abrir oportunidade → registrar ganho | Eventos repetidos, limiar revisto, cliente recorrente |
-| F10 | S15 → S07 → S17 → S08 | Verificar remetente → disparar → descadastrar → consultar exclusões | Reclamação antes da entrega, clique de robô, link reutilizado |
+| F10 | S15 → S07 → S17 → S08 | Validar contrato, DNS e reputação → verificar SMTP e caixa de retorno → disparar → descadastrar → consultar exclusões | DSN repetido, denúncia sem identificação, scanner, destino adulterado |
 | F11 | S04 → S15 → S08 | Localizar titular → validar pedido → executar exclusão → consultar contagens | Retenção obrigatória, reimportação, outra conta |
 
 ## Entidades inferidas e esforço
@@ -74,7 +78,7 @@ Confiança alta indica função explícita, média indica relação deduzida e p
 | Campanha | R3 programação | alta | L |
 | Variante | R2 comparação de assuntos | alta | M |
 | Entrega individual | R3 taxas por envio | média | XL |
-| Evento de provedor | R3 cliques e aberturas | média | L |
+| Evento de entrega | R3 cliques e aberturas | média | L |
 | Consentimento | R2 dupla confirmação | alta | L |
 | Supressão | R3 entregabilidade, política interna desconhecida | palpite | L |
 | Domínio | R2, R3 configuração | alta | L |

@@ -1,6 +1,6 @@
 # Replika CRM v2 — módulo de Marketing (SDD)
 
-Estado de proposta. A [especificação v2](../spec-v2.md) continua vigente. Este complemento detalha RF03, RF05–08, RF10, RF12, RF13 e RNF01–04. Mudança de escopo muda o documento primeiro. Implementação depende de aprovação escrita do Rogerio.
+Estado de proposta. A [especificação v2](../spec-v2.md) continua vigente. Este complemento detalha RF03, RF05–08, RF10, RF12, RF13 e RNF01–04. Mudança de escopo muda o documento primeiro. Implementação depende de aprovação escrita do responsável pelo produto.
 
 ## Base verificada em main, 7e6619f
 
@@ -35,14 +35,14 @@ L indica a linha física de features.csv, contando o cabeçalho como 1. No CSV, 
 | RF-MKT-004 | 1 | Identidade do lead | S02 S04 / F01 / L5 | um e-mail já cadastrado e nenhum telefone | chega nova conversão | o mesmo contato recebe o evento e nenhum número fictício é usado para envio. |
 | RF-MKT-005 | 1 | Consentimento por finalidade | S02 S04 / F01 / L6 | caixas desmarcadas para e-mail e WhatsApp | o visitante recusa ambas e envia pedido comercial | a ficha registra versão, data e recusa e nenhuma comunicação promocional sai. |
 | RF-MKT-006 | 1 | Double opt-in | S02 S17 / F01 / L7 | um aceite de e-mail pendente | o titular confirma em até 24 h e repete a ação | só a primeira confirmação habilita nutrição e link vencido não habilita. |
-| RF-MKT-007 | 1 | Domínio de envio | S15 S07 / F10 / L8 | DKIM pendente | o operador tenta ativar envio | o sistema bloqueia até verificar todos os registros e exibe o registro pendente. |
+| RF-MKT-007 | 1 | Domínio de envio | S15 S07 / F10 / L8 | um domínio cadastrado | o admin solicita ativação ou o job diário verifica a conta | SPF, DKIM, DMARC, MX de retorno e PTR são verificados automaticamente e qualquer falha ou impedimento contratual bloqueia envios com motivo em S15. |
 | RF-MKT-008 | 1 | Boas-vindas automáticas | S01 S17 S04 / F01 / L9 | uma conversão confirmada com modelo selecionado | dois workers recebem o evento | existe uma única entrega lógica e o resultado aparece na ficha. |
 | RF-MKT-009 | 1 | Entrada no funil | S01 S11 / F01 / L10 | uma oferta com etapa definida | o servidor aceita duas conversões distintas do mesmo lead | um só negócio ativo para o destino é criado ou reutilizado mesmo sem aceite promocional. |
 | RF-MKT-010 | 1 | Descadastro obrigatório | S07 S17 S08 / F10 / L11 | uma campanha na fila | o titular usa a ação de descadastro do e-mail | o endereço sai da fila antes do próximo envio e repetir devolve sucesso. |
-| RF-MKT-011 | 1 | Bounces e denúncias | S15 S08 / F10 / L12 | uma entrega aceita | chega bounce permanente ou denúncia duas vezes | o endereço fica suprimido e conta uma única ocorrência por evento. |
+| RF-MKT-011 | 1 | Bounces e denúncias | S15 S08 / F10 / L12 | uma mensagem aceita por SMTP | chega duas vezes o mesmo DSN permanente ou relatório individual de abuso válido | há uma supressão imediata e um evento por ocorrência. Descadastro em um clique é contabilizado separadamente. |
 | RF-MKT-012 | 1 | Exclusão LGPD | S04 S15 S08 / F11 / L13 | um pedido de titular validado | o proprietário executa a exclusão | histórico identificável e filas somem, métricas agregadas permanecem e a outra empresa fica intacta. |
 | RF-MKT-013 | 2 | Perfil e conversões | S03 S04 / F02 / L14 | duas ofertas convertidas em dias distintos | o agente abre a ficha | vê origem, horário e oferta em ordem decrescente com paginação estável. |
-| RF-MKT-014 | 2 | Importação CSV | S03 S04 / F02 / L15 | um CSV com 3 válidos, 1 inválido e 1 repetido | o admin mapeia e confirma | a prévia e o resultado mostram 3 aceitos e 2 descartados com motivo sem presumir consentimento. |
+| RF-MKT-014 | 2 | Importação CSV | S03 S04 / F02 / L15 | um CSV com 3 válidos, 1 inválido e 1 repetido | o admin mapeia e confirma | a prévia e o resultado mostram 3 aceitos e 2 descartados com motivo sem presumir consentimento. Lote declarado como comprado é recusado integralmente. |
 | RF-MKT-015 | 2 | Lista estática | S03 S05 / F02 / L16 | dois IDs selecionados | a lista é salva e o perfil de um muda | os dois continuam até remoção explícita ou exclusão. |
 | RF-MKT-016 | 2 | Segmentos dinâmicos | S05 S04 / F03 / L17 | a regra cidade igual a Santos E (tag A OU tag B) | um contato de Santos perde a última tag elegível | sai do segmento em até cinco minutos e a prévia explica a regra. |
 | RF-MKT-017 | 2 | Modelos reutilizáveis | S06 / F04 / L18 | um modelo salvo | o editor cria nova campanha e muda o título | o original permanece intacto e a prévia usa a cópia. |
@@ -50,8 +50,8 @@ L indica a linha física de features.csv, contando o cabeçalho como 1. No CSV, 
 | RF-MKT-019 | 2 | Envio em massa | S07 S08 / F04 / L20 | duas listas de 100 com 20 endereços em comum e 5 únicos bloqueados | o admin confirma o envio imediato | 175 destinatários distintos entram na fila e o resumo explica as exclusões. |
 | RF-MKT-020 | 2 | Agendar e cancelar | S07 / F04 / L21 | 10h em São Paulo com deslocamento de menos três horas | o admin agenda | o início é 13h UTC e cancelar antes do prazo impede qualquer envio. |
 | RF-MKT-021 | 2 | A/B de assunto | S07 S08 / F04 / L22 | 100 elegíveis e dois assuntos | a audiência é congelada | 50 recebem A e 50 B com corpo idêntico, sem troca em nova tentativa. |
-| RF-MKT-022 | 2 | Relatório de campanha | S08 / F04 / L23 | 100 entregues e 20 leitores distintos com 30 aberturas | o admin filtra a campanha | vê 20% únicos, 30 aberturas e totais separados de cliques, falhas, denúncias e saídas. |
-| RF-MKT-023 | 2 | Reputação | S15 S08 / F10 / L24 | 1.000 enviados e 50 bounces permanentes na janela | chega o último evento | novos envios do domínio pausam e o admin recebe alerta. |
+| RF-MKT-022 | 2 | Relatório de campanha | S08 / F04 / L23 | 100 aceites SMTP e 30 requisições de pixel em 20 entregas distintas | o admin consulta a variante | vê 20% de aberturas únicas sobre aceites e 30 brutas, com cliques, devoluções, denúncias e descadastros separados. Entrega final sem prova fica desconhecida. |
+| RF-MKT-023 | 2 | Reputação | S15 S08 / F10 / L24 | 1.000 aceites em 24 h | a contagem chega a 50 devoluções permanentes ou uma denúncia individual confirmada | o domínio pausa e o admin recebe alerta. Sem retorno individual, exibir cobertura parcial e manter descadastros separados. |
 | RF-MKT-024 | 3 | Gatilho de conversão | S09 S10 / F05 / L25 | um fluxo ativo para a oferta X | chegam X e Y | só X gera inscrição com versão publicada. |
 | RF-MKT-025 | 3 | Entrada em segmento | S05 S09 S10 / F03 F05 / L26 | um contato antes fora do segmento | duas avaliações seguidas o incluem | apenas a transição de fora para dentro inicia jornada. |
 | RF-MKT-026 | 3 | Mudança de etapa | S09 S11 S10 / F06 / L27 | um gatilho vinculado a um funil | o cartão entra na etapa alvo e depois muda só o título | uma única execução referencia o evento de etapa. |
@@ -80,14 +80,14 @@ L indica a linha física de features.csv, contando o cabeçalho como 1. No CSV, 
 | ID | Contrato e verificação |
 |---|---|
 | RNF-MKT-001 | Em homologação com 5.000 contatos, primeira página de 50 e prévia de segmento em menos de 2 s no p95 de 100 consultas. Captura em menos de 1 s no p95, sem aguardar o provedor. |
-| RNF-MKT-002 | Com cota de pelo menos 5 destinatários/s, simular 10.000 destinatários únicos. Enfileirar em até 5 min e submeter em até 60 min sem duplicatas, incluindo reinício. Medir aceitação pelo provedor separadamente da entrega final. |
+| RNF-MKT-002 | Simular com relógio virtual, domínio aquecido e servidor de teste saudável. Para 10.000 destinatários exclusivos, enfileirar em até 5 min e obter 10.000 aceites SMTP em até 23 h a 450/h (cerca de 22 h 13 min de capacidade), inclusive após reinício curto, sem duplicações. Medir devoluções à parte. Durante aquecimento aplicar o teto diário menor. |
 | RNF-MKT-003 | Verificar remetente próprio, SPF do MAIL FROM, DKIM e DMARC alinhado antes de liberar e diariamente. Começar com monitoramento DMARC, acompanhar relatórios e endurecer com o dono do DNS. Subdomínio por conta, aquecimento gradual e bloqueio por domínio. |
-| RNF-MKT-004 | Limite compartilhado no banco por conta e região, menor entre cota SES restante por dia, taxa por segundo e limite contratado. Divisão justa entre contas ativas. Preservar gateSite, Origin, isca e tamanho. Acrescentar teto distribuído de 10 capturas/min/IP/site e 60 visitas/min/sessão. Responder 429 com Retry-After. |
+| RNF-MKT-004 | Reservar cota no banco por conta e domínio, compartilhada por todas as campanhas, confirmações, automações e retentativas. Padrão 450 tentativas por 60 minutos móveis, limitado também pelo contrato e aquecimento. Duas instâncias concorrentes não ultrapassam a cota. Divisão justa entre contas ativas. Preservar gateSite, Origin, isca e tamanho. Acrescentar teto distribuído de 10 capturas/min/IP/site e 60 visitas/min/sessão. Responder 429 com Retry-After. |
 | RNF-MKT-005 | Mesma chave e mesmo corpo devolvem resultado anterior. Corpo diferente sob mesma chave dá 409. Dois consumidores simultâneos não podem reservar a mesma ação. Perda de confirmação externa exige conciliação. |
 | RNF-MKT-006 | Termo versionado, finalidade, canal, data, fonte e prova mínima. Sem caixas pré-marcadas. Descadastro antes da próxima tentativa, inclusive durante envio em lote. Remover visitas brutas em 30 dias e eventos identificáveis em 180 dias, sujeitos à aprovação jurídica. Pedidos validados atendidos em até 15 dias, com registro das exceções legais. |
 | RNF-MKT-007 | WCAG 2.2 AA. Teclado para ordenar blocos, foco visível e restaurado, alternativas de imagem, avisos anunciados, contraste de texto 4,5:1 e reflow a 320 px. Testar com leitor de tela e sem mouse. |
 | RNF-MKT-008 | Correlacionar conta, campanha, versão, etapa, tentativa, tempo e código de erro. Nenhum endereço, corpo, parâmetro secreto ou token. Alerta se fila vencida há mais de 5 min, três ciclos sem pulso ou falhas acima de 2% em 15 min com pelo menos 100 tentativas. |
-| RNF-MKT-009 | RLS e autorização no servidor. Testar duas contas com mesmos e-mails e IDs externos distintos, incluindo exportação, agregados, jobs e callbacks. Zero leitura ou alteração cruzada. |
+| RNF-MKT-009 | RLS e autorização no servidor. Testar duas contas com mesmos e-mails e IDs externos distintos, incluindo exportação, agregados, jobs e retornos IMAP e links. Zero leitura ou alteração cruzada. |
 | RNF-MKT-010 | Salvar instante UTC e zona IANA. Agendamento em hora inexistente é recusado. Hora repetida exige escolha de deslocamento. Recalcular recorrência pelo calendário local. Em ano não bissexto, ignorar 29/02. |
 
 ## Integração e invariantes
@@ -103,7 +103,7 @@ L indica a linha física de features.csv, contando o cabeçalho como 1. No CSV, 
 
 ## Arquitetura de dados
 
-Modelo SQL de referência, sem migration executável. O identificador físico da v2 continua sendo account_id. Nas novas relações org_id é uma coluna gerada de leitura da mesma chave, nunca um segundo tenant ou entrada de cliente. Assim os filtros atuais, a RPC de convites e as FKs convivem com a política por org_id. A aplicação sempre deriva account_id da sessão, site ou evento autenticado.
+Modelo SQL de referência, sem migration executável. A chave única de isolamento é account_id, conforme as migrations 017 e 035. Derivar a conta da sessão, do site publicado ou de uma correlação de entrega verificada. Nunca confiar na conta enviada pelo cliente.
 
 Cada bloco abaixo descreve as colunas específicas de uma relação. O contrato comum a seguir faz parte de **todas** as definições. T representa o nome da tabela. Ações de escrita passam pelo servidor. Leituras de configurações e evidências exigem admin. Projeções de ficha e métricas para papéis inferiores só retornam dados permitidos.
 
@@ -111,7 +111,6 @@ Cada bloco abaixo descreve as colunas específicas de uma relação. O contrato 
 -- Fragmento comum T
 id uuid primary key default gen_random_uuid(),
 account_id uuid not null references public.accounts(id) on delete cascade,
-org_id uuid generated always as (account_id) stored,
 created_at timestamptz not null default now(),
 updated_at timestamptz not null default now(),
 unique (account_id, id)
@@ -119,8 +118,8 @@ unique (account_id, id)
 -- Políticas e índices por relação
 alter table public.T enable row level security;
 create policy T_read on public.T for select to authenticated
-  using (public.is_account_member(org_id, 'admin'));
-create index T_org_created on public.T (org_id, created_at desc);
+  using (public.is_account_member(account_id, 'admin'));
+create index T_account_created on public.T (account_id, created_at desc);
 ```
 
 Sem grants para anon. Só SELECT para authenticated nas tabelas de configuração. Nas tabelas operacionais de eventos, consentimentos, inscrições e envios, revogar inclusive SELECT direto e servir projeções autorizadas. Sem política de escrita para cliente. O servidor privilegiado valida papel, plano e conta em cada consulta. Usar o padrão de grants da 064 e atualizar updated_at no banco em toda alteração. Sessão do banco em UTC.
@@ -169,12 +168,14 @@ campaign_id uuid not null, contact_id uuid not null, dedup_key text not null,
 variant text not null check(variant in ('A','B')), recipient_hmac text not null,
 status text not null check(status in ('queued','leased','accepted','unknown','blocked','failed','canceled')),
 due_at timestamptz not null, lease_until timestamptz, attempts int not null check(attempts>=0),
-provider_id text unique, error_code text, unique(account_id,dedup_key),
+smtp_message_id text unique, verp_hash text unique, dispatch_started_at timestamptz,
+error_code text, unique(account_id,dedup_key),
 foreign key(account_id,campaign_id) references mkt_campaigns(account_id,id) on delete no action,
 foreign key(account_id,contact_id) references contacts(account_id,id) on delete cascade
 
 -- mkt_counters · cotas distribuídas e agregados diários sem PII
 bucket text not null, period_start timestamptz not null, total bigint not null check(total>=0),
+hourly_limit integer not null default 450 check(hourly_limit > 0),
 unique(account_id,bucket,period_start)
 
 -- mkt_audiences · definição dos públicos
@@ -234,13 +235,15 @@ M representa `/api/marketing`. Usar Route Handlers e serviços compartilhados, s
 | 1 F01 | POST /api/public/site/[key]/form | visitante autorizado pelo canal | ID de envio, versão, campos, aceites e origem → 202 genérico sem revelar cadastro |
 | 1 F01, F10 | POST M/preferences/[token] | titular com prova válida | ação confirmar ou revogar → 200 genérico ou 410 expirado |
 | 1 F10, 4 F07 | POST M/domains | admin | host, finalidade, ação registrar ou verificar → registros DNS e estado |
-| 1 F10 | POST /api/webhooks/ses | SNS verificado | envelope assinado → 204 inclusive duplicata válida |
+| 1 F10, 2 F04 | GET /t/o/[token] | visitante, token opaco | referência de entrega → pixel transparente mesmo se inválida, sem registrar token inválido |
+| 1 F10, 2 F04 | GET /t/c/[token] | visitante, assinatura válida | entrega e ID de destino permitido → 302 para URL verificada ou 404 |
+| 2 F04, F10 | POST M/campaigns/[id]/resume | admin ou owner | revisão, motivo e revalidação → agendada ou 409 com bloqueio |
 | 1 F11 | POST M/privacy/requests | owner | contato, protocolo verificado, ação exportar ou excluir → recibo e prazo |
 | 1 F01, 2 F02 | GET M/contacts/[id]/events | viewer | cursor e filtros → eventos permitidos e cursor seguinte |
 | 2 F02 | POST M/imports | admin | arquivo, mapeamento, prévia ou confirmação com digest → contagens e linhas inválidas |
 | 2 F02, F03 | POST M/audiences | admin | IDs ou árvore, modo simular ou salvar → tamanho, amostra e revisão |
 | 2 F04 | POST M/campaigns | admin | conteúdo, remetente, assuntos e públicos → rascunho e elegíveis |
-| 2 F04 | POST M/campaigns/[id]/schedule | admin | versão, instante, zona, ação enviar, agendar ou cancelar → estado e contagens |
+| 2 F04 | POST M/campaigns/[id]/schedule | admin | versão, instante, zona, motivo, ação enviar, agendar ou cancelar → estado e contagens |
 | 2 F04, F10, F11, 3 F05, F06, 4 F08 | GET M/reports | viewer | intervalo, campanha, variante ou jornada → agregados sem destinatários |
 | 3 F05, F06 | POST /api/automations | admin para nutrição | gatilho, árvore e saída → ID validado |
 | 3 F05, F06 | POST /api/automations/[id]/publish | admin | revisão, política de reentrada → versão ativa |
@@ -253,36 +256,58 @@ M representa `/api/marketing`. Usar Route Handlers e serviços compartilhados, s
 
 Os caminhos de painel de S01 a S17 são GET. A página de preferência não altera estado no GET. Em mensagens comerciais incluir link visível e cabeçalhos List-Unsubscribe e List-Unsubscribe-Post para POST de um clique. Separar token de confirmação de token de revogação. Token aleatório de 256 bits com hash no banco, fim específico, sem log, sem terceiros e com Referrer-Policy no-referrer. O link de saída continua utilizável após a campanha.
 
-## Envio, callbacks e execução assíncrona
+## Envio SMTP e execução assíncrona
 
 | Escolha | Justificativa e ordem de custo |
 |---|---|
-| [Amazon SES](https://aws.amazon.com/ses/pricing/) com eventos SNS | API oficial com identidade por domínio e eventos de reputação. Referência de US$ 0,10 por mil e-mails, cerca de US$ 1 por 10 mil, fora dados, SNS, impostos e adicionais. Confirmar região, saída do sandbox e cota antes do piloto. |
+| SMTP próprio na VPS, condicionado à liberação | Reutiliza infraestrutura existente sem contratar serviço de envio. Administração, reputação e eventual licença dependem de validação prévia. Sem autorização para contratar. |
 | [Vercel Cron Pro](https://vercel.com/docs/cron-jobs/usage-and-pricing) e fila Postgres no Supabase | Reutiliza o disparo por minuto e o banco existente, sem assinatura adicional de broker. Custo incremental de assinatura de fila US$ 0. Funções, armazenamento, I/O e tráfego consomem franquias e podem gerar excedentes. |
 
-Apenas integrações oficiais com credenciais do Rogerio sob controle do servidor, escopo mínimo por serviço e ambientes separados. Nenhuma contratação nesta etapa. Não misturar remetentes de autenticação com campanhas.
+Replika mantém a marca, o tema e as traduções do software. Os dados da primeira empresa cliente ficam restritos à configuração da conta. Os domínios abaixo usam example.com como exemplo reservado. Resolver cada host por mkt_domains verificado e account_id, sem valores fixos no código ou compartilhamento com outras empresas.
+
+### Pré-requisitos da fase 1
+
+**Estado inicial bloqueado para campanhas reais.** A [política da HostGator](https://suporte.hostgator.com.br/hc/pt-br/articles/30822248903827-Quais-s%C3%A3o-as-regras-para-envio-de-e-mails) proíbe marketing em massa. Os 500 e-mails/hora por domínio são um teto operacional. Aumento via chamado não libera essa finalidade. Exigir autorização contratual expressa aplicável ao plano e à prática antes de habilitá-la. Sem ela, testar somente com transporte simulado e impedir disparos de marketing inclusive em cron. Exigir double opt-in e proibir listas compradas pelo risco de suspensão (RF-MKT-006 e 014).
+
+A contratação de VPS não comprova a presença de Exim, cPanel/WHM, SMTP e IMAP. A [VPS simples](https://suporte.hostgator.com.br/hc/pt-br/articles/45911662214419-Como-funciona-a-VPS-simples) pode vir sem painel. Verificar serviço instalado, licença se aplicável, autenticação SMTP na porta 587 com STARTTLS obrigatório, certificado válido e caixa IMAP com TLS e suporte a VERP. Falha em qualquer requisito técnico mantém o transporte bloqueado. O painel cPanel é dispensável se os serviços forem comprovados de outra forma.
+
+| Verificação automática de RF-MKT-007 | Resultado exigido antes do piloto e diariamente |
+|---|---|
+| SPF e DKIM | Em news.example.com autorizar apenas o IPv4 de saída confirmado da VPS. Validar seletor DKIM próprio e assinatura alinhada em mensagem controlada após liberação. |
+| DMARC | Publicar em _dmarc.news.example.com com p=none e relatórios agregados para caixa monitorada. Revisar alinhamento antes de avançar para quarantine e reject. |
+| Retorno | MAIL FROM com VERP exclusivo por entrega em news.example.com. Validar MX do subdomínio e recebimento de DSN. Manter intactos os MX do domínio principal. |
+| PTR | Confirmar reverso do IP de saída para host da empresa e resolução direta de volta ao mesmo IP. |
+| Reputação | Consultar listas antes do primeiro envio e diariamente. Distinguir listagem da rede de listagem específica do endereço e timeout de consulta. Registrar data e cobertura. Exigir análise das ocorrências antes de avançar. |
+
+**Contrato do transporte.** EmailTransport.send() recebe uma entrega com chave estável e devolve o Message-ID e o resultado do aceite. O adaptador SMTP atribui e persiste smtp_message_id antes da rede, reutiliza-o na reconciliação e isola a configuração do servidor. Message-ID sozinho não garante deduplicação remota. Filas, jobs e esquema permanecem independentes da troca de servidor. Somente na implementação listar SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS e BOUNCE_IMAP_* em .env.example sem valores reais. Credenciais exclusivamente no ambiente do servidor, sem exposição em logs ou navegador.
+
+**Publicação.** Em lp.example.com usar o CNAME indicado pelo projeto Vercel, validar propriedade na API oficial de domínios e exigir TLS. Landing pages, pop-ups, pixel, redirecionador e /marketing.js são servidos pelo aplicativo na Vercel. A VPS fica restrita ao transporte de e-mail proposto.
 
 ### Eventos e reputação
 
-1. Configurar destinos SES por conjunto de configuração. Validar [assinatura SNS](https://docs.aws.amazon.com/sns/latest/dg/sns-verify-signature-of-message.html) no envelope original, aceitar só tópico e região cadastrados, HTTPS de certificado oficial sem redirects, cadeia válida e assinatura v2. Confirmar assinatura de tópico pelo SDK apenas após validação. Rejeitar origem inválida com 403. Nunca seguir URL arbitrária da carga.
-2. Resolver entrega por MessageId do SES e identificador opaco de correlação emitido pelo servidor. Não confiar em org_id recebido. Persistir a chave de evento pelo tópico e MessageId **do SNS**, com unicidade por conta. Manter fatos distintos de abertura e clique. Se o callback chegar antes da resposta do envio, conciliar pela correlação. Evento sem correspondência não altera contato e gera alerta. Falha transitória de banco retorna 503.
-3. Mapear [Delivery, Open, Click, Bounce e Complaint](https://docs.aws.amazon.com/ses/latest/dg/event-publishing-retrieving-sns-contents.html). Separar atraso de falha final. Bounce permanente e denúncia bloqueiam imediatamente. Três bounces transitórios em sete dias suspendem por sete dias. Confirmação comum não remove bloqueio técnico. Evento atrasado de entrega nunca desfaz supressão.
-4. Contar aceitos únicos como base de entrega, bounce e reclamação. Aberturas, cliques e descadastros únicos divididos por entregues únicos da variante. Denominador zero mostra “sem base”. Somar eventos brutos em coluna distinta. Imagens bloqueadas, proxies e scanners distorcem métricas. Não tomar abertura como prova de leitura ou consentimento. Pausar domínio em 24 h com pelo menos 1.000 aceitos e bounce permanente ≥5% ou reclamações ≥0,1%. Abaixo da amostra alertar a cada denúncia. Retomar só após revisão de lista e DNS.
-5. Na revogação gravar supressão pelo HMAC do endereço normalizado com chave por conta, encerrar finalidade e cancelar pendentes atomicamente. Na exclusão anonimizar provas sujeitas a retenção, expurgar vínculos, submissões, tokens, visitas, filas e PII em histórico e exportações. Tratar conversas e negócios pela política de retenção da v2 e justificar eventual bloqueio legal ao titular. Preservar apenas agregados não identificáveis e a evidência mínima de oposição com base legal documentada. Reaplicar exclusões ao restaurar backup.
+1. **Resposta SMTP.** Registrar aceite apenas após confirmação final positiva. Em 4xx, reagendar. Em 5xx permanente, interromper e classificar a causa. Rejeição por cota reconhecida exige aguardar pelo menos uma hora e recalcular saldo, sem suprimir o contato. Erro de autenticação ou política pausa o domínio. Timeout após envio do corpo deixa estado unknown até conciliação.
+2. **Retornos.** A cada minuto, ler caixa por IMAP seguro, validar estrutura DSN ([RFC 3464](https://www.rfc-editor.org/rfc/rfc3464)), destinatário VERP e correlação da entrega na mesma conta. Deduplicar pelo Message-ID do DSN via mkt_events.event_key, preservando ocorrências distintas. Gravar evento e supressão antes de mover para Processados. Se a movimentação falhar, repetir apenas essa operação. Isolar mensagens sem prova suficiente para revisão. Falha permanente de destinatário bloqueia imediatamente. Três falhas transitórias em sete dias suspendem por sete dias. Não reenviar uma mensagem aceita apenas por aviso de atraso.
+3. **Medição própria.** Quando autorizada, usar pixel com token opaco por entrega e cache desativado. Reescrever links de conteúdo com token assinado vinculado a conta, entrega, destino e validade. Resolver o destino salvo na revisão e validar HTTPS e host permitido a cada acesso. Recusar URL passada pelo visitante, assinatura inválida ou referência cruzada. Excluir links de preferências da reescrita. Não guardar tokens em logs. Filtrar scanners e proxies identificáveis. Aberturas são estimativas.
+4. **Reclamações.** Na implementação, cadastrar o IP e domínio nos programas gratuitos elegíveis da Microsoft (JMRP para denúncias e SNDS para reputação) e Yahoo CFL. Direcionar relatórios individuais à caixa de retorno, validar origem e correlação antes de suprimir. Gmail não oferece identificação individual nesse fluxo. Priorizar descadastro em um clique como sinal de oposição, sem classificá-lo como denúncia. Não apresentar ausência de cobertura como zero reclamações.
+5. **Indicadores.** Dividir aberturas, cliques, devoluções, denúncias e descadastros únicos pelos aceites SMTP únicos da variante. Mostrar também eventos brutos e cobertura. Denominador zero mostra “sem base”. Registrar entrega confirmada somente com prova positiva. Em 24 h com ao menos 1.000 aceites, pausar automaticamente por domínio se devoluções permanentes ≥5% ou denúncias confirmadas ≥0,1%. Abaixo da amostra, alertar a cada denúncia. Não desfazer bloqueios por eventos atrasados.
+6. Na revogação gravar supressão pelo HMAC do endereço normalizado com chave por conta, encerrar finalidade e cancelar pendentes atomicamente. Na exclusão anonimizar provas sujeitas a retenção, expurgar vínculos, submissões, tokens, visitas, filas e PII em histórico e exportações. Tratar conversas e negócios pela política de retenção da v2 e justificar eventual bloqueio legal ao titular. Preservar apenas agregados não identificáveis e a evidência mínima de oposição com base legal documentada. Reaplicar exclusões ao restaurar backup.
 
 ### Jobs e riscos operacionais
 
 | Tarefa | Agenda e limite | Consistência e recuperação |
 |---|---|---|
 | Agendador | A cada minuto, páginas de 250 IDs | No vencimento congelar elegíveis em transação consistente, deduplicar por endereço normalizado. Ordenar por hash de campanha e contato, alternar A/B, ímpar extra para A. Uma entrega por campanha e endereço, ou por evento e nó nas recorrentes. |
-| Envio | A cada minuto, até 45 s por ciclo, lotes de 25, cota regional compartilhada | Reservar com FOR UPDATE SKIP LOCKED e prazo de 90 s. Confirmar reserva antes da rede. Revalidar e-mail, versão, consentimento, supressão, domínio, cancelamento e plano imediatamente antes de enviar. Se mudou o endereço, exigir nova prova. |
+| Envio | A cada minuto, até 45 s por ciclo, até 7 ou 8 reservas por minuto no piloto aquecido, limitadas pelo saldo | Reservar com FOR UPDATE SKIP LOCKED e prazo de 90 s. Confirmar reserva antes da rede. Revalidar e-mail, versão, consentimento, supressão, domínio, cancelamento e plano imediatamente antes de enviar. Se mudou o endereço, exigir nova prova. |
+| Retornos | IMAP a cada minuto, lotes de até 50 | Processar DSN e denúncias com cursor por caixa e UIDVALIDITY. Retomar por Message-ID após falha. Alertar se a leitura atrasar mais de 5 minutos e pausar novos envios até recuperar a cobertura. |
 | Jornada | A cada minuto, até 100 eventos por lote | Reservar inscrição e nó. Uma ação por cadeia, inscrição e chave de nó. Espera usa run_at UTC. Alteração do desenho vale para novas inscrições. Saída ou cancelamento vence retomada concorrente antes do efeito externo. |
 | Segmento e score | Incremental a cada minuto, varredura por cursor a cada 5 min, expiração diária à meia-noite da conta | Recalcular por versão e contato, registrar transições na mesma transação. Evitar evento de entrada repetido. Datas locais usam chave contato, regra e ocorrência. |
 | Higiene e DNS | Diariamente às 03h UTC, em páginas de 250 | Expirar provas pendentes e eventos, validar domínios, consolidar totais sem PII e registrar posição do último lote. |
 
-Distribuir o orçamento de execução entre o motor atual e as filas. Reservar tempo para o cron legado e para encerrar antes do limite configurado da função. Em 45 s a 5/s são até 225 destinatários por ciclo sem sobrecarga. Validar a meta em carga real e reduzir lote quando houver contenção. Cron atrasado busca todos os vencidos por ordem, com rodízio entre contas. Nenhuma função dorme aguardando a data.
+Em mkt_counters reservar uma linha de configuração por conta e domínio (bucket de política com period_start fixo na época Unix) e linhas de consumo por segundo. Trancar a política e reservar a tentativa na mesma transação, somando a janela móvel de 3.600 segundos e a cota diária local. Aplicar divisão justa entre contas e validar também a saída compartilhada quando houver teto global. A 450/h alternar lotes de 7 e 8 por minuto, sem compensar atrasos em rajadas. No limite, adiar até a primeira vaga. Respeitar os 45 s de trabalho e reservar orçamento para o cron legado. Nenhuma função dorme esperando a data.
 
-Para falhas comprovadamente anteriores ao aceite, repetir após 1, 5, 15 e 60 minutos com dispersão e respeito a Retry-After. Depois marcar failed e registrar falha terminal em mkt_events ou automation_logs com código, tentativa e referência. Permitir reprocessamento administrativo auditado pela mesma chave. Erro permanente não repete. Sem confirmação após tentativa externa, marcar unknown, reconciliar por evento e encaminhar para análise se inconclusivo. Nunca reenviar às cegas. A reserva expirada só volta à fila automaticamente se não iniciou efeito externo. Registrar esse marco antes da chamada. Uma mensagem já aceita não pode ser recolhida.
+IPs de hospedagem podem apresentar pior reputação em Gmail e Outlook. Após liberação, aquecer em etapas de 50, 100, 250 e 500 por dia nas primeiras semanas. Revisar diariamente antes de subir o patamar, depois ampliar gradualmente até o teto horário. Bloquear progressão com incidentes, rever lista e DNS e aplicar pausa de RF-MKT-023 desde a fase 1.
+
+Para falhas transitórias anteriores ao aceite sem espera específica de cota, repetir após 1, 5, 15 e 60 minutos com dispersão e respeito a Retry-After. Depois marcar failed e registrar falha terminal em mkt_events ou automation_logs com código, tentativa e referência. Permitir reprocessamento administrativo auditado pela mesma chave. Erro permanente não repete. Sem confirmação após tentativa externa, marcar unknown, reconciliar por evento e encaminhar para análise se inconclusivo. Nunca reenviar às cegas. A reserva expirada só volta à fila automaticamente se não iniciou efeito externo. Registrar esse marco antes da chamada. Uma mensagem já aceita não pode ser recolhida.
 
 ## Fases e plano de testes
 
@@ -291,13 +316,13 @@ Cada fase inclui as dependências anteriores. Bloquear avanço em caso de vazame
 ### Fase 1 — formulário → CRM → boas-vindas → funil
 
 - RF-MKT-001 a 012. S01, S02, S04, S11, S15 e S17, com confirmação de envio e contagens mínimas de S07 e S08. Rotas F01, F10, F11 da fase 1 e cron. Tabelas mkt_domains, mkt_assets, mkt_permissions, mkt_events, mkt_campaigns, mkt_deliveries e mkt_counters. Reusar contatos, submissões e negócios. O conteúdo inicial usa uma revisão de e-mail selecionada no formulário.
-- Unidade verifica identidade, prova, assinatura e deduplicação. Integração verifica rollback, callbacks repetidos ou invertidos, envio concorrente, exclusão, convites e RLS. E2E publica, captura, confirma, recebe uma mensagem e localiza um único cartão. Repetir sem aceite e com formulário legado.
-- Pronto quando o fluxo passa com e sem telefone, sem disparo promocional indevido, sem erro nos crons existentes e com trilha até o negócio.
+- Unidade verifica regras de DNS, VERP, DSN, assinatura de links e deduplicação. Integração simula proibição contratual, STARTTLS indisponível, PTR inválido, 4xx, 5xx, perda da resposta final, IMAP indisponível, DSN repetido, falha ao mover e denúncia tardia. Verificar rollback, exclusão, convites e RLS. E2E com caixa simulada publica, captura, confirma, recebe uma mensagem e localiza um único cartão. Repetir sem aceite e com formulário legado.
+- Pronto quando o fluxo passa com e sem telefone, sem disparo promocional indevido, sem erro nos crons existentes e com trilha até o negócio. Homologação com simulador não libera produção. Exigir os pré-requisitos contratuais, técnicos e de reputação para o piloto real.
 
 ### Fase 2 — públicos e campanhas
 
 - RF-MKT-013 a 023. S03–S08 e S15. Rotas F02–F04 e relatórios F10–F11. Somar mkt_audiences e mkt_members e habilitar editor, agendamento e análise nas tabelas da fase 1.
-- Unidade verifica CSV, predicados, sanitização, distribuição A/B, fusos e taxas. Integração simula cota, atraso, queda após aceite, supressão durante lote e isolamento de segmentos. E2E importa, segmenta, compõe por teclado, agenda, cancela e compara variantes.
+- Unidade verifica CSV, predicados, sanitização, distribuição A/B, fusos e taxas. Integração simula cota, atraso, queda após aceite, supressão durante lote e isolamento de segmentos. E2E importa, segmenta, compõe por teclado, agenda, cancela e compara variantes. Testar pixel sem consentimento, redirecionamento externo injetado, CSV comprado, retomada sem motivo e cota móvel em virada de hora.
 - Pronto quando a carga de 10 mil satisfaz RNF-MKT-002, totais reconciliam por endereço e domínio suspenso bloqueia novas tentativas.
 
 ### Fase 3 — jornadas
@@ -314,19 +339,26 @@ Cada fase inclui as dependências anteriores. Bloquear avanço em caso de vazame
 
 ### Teste transversal obrigatório
 
-Criar usuário A da conta A e usuário B da conta B, ambos admin. Com sessão de B tentar listar, ler por ID, inserir, atualizar, excluir e referenciar cada objeto de A por SQL sob RLS e por HTTP. Esperar zero linhas ou recusa e confirmar o estado original com A. Repetir por site, slug, canal, callback, relatório e job privilegiado com referência trocada. Testar viewer, agent, owner e assinatura somente leitura. Testar que a RPC da 085 preserva uma conta contendo apenas registros de Marketing. Repetir em cada fase com as novas relações.
+Criar usuário A da conta A e usuário B da conta B, ambos admin. Com sessão de B tentar listar, ler por ID, inserir, atualizar, excluir e referenciar cada objeto de A por SQL sob RLS e por HTTP. Esperar zero linhas ou recusa e confirmar o estado original com A. Repetir por site, slug, canal, retorno IMAP, pixel, relatório e job privilegiado com referência trocada. Testar viewer, agent, owner e assinatura somente leitura. Testar que a RPC da 085 preserva uma conta contendo apenas registros de Marketing. Repetir em cada fase com as novas relações.
 
 ## Melhorias pós-paridade
 
-Fora das quatro fases ficam otimização de horário por aprendizado, A/B de página, atribuição multitoque ponderada e recomendações de conteúdo. Cada inclusão exige nova revisão SDD.
+Fora das quatro fases ficam otimização de horário por aprendizado, A/B de página, atribuição multitoque ponderada e recomendações de conteúdo. Cada inclusão exige nova revisão SDD. Avaliar futuramente outro transporte por meio do mesmo contrato de envio, mediante nova decisão. Nenhuma contratação ou troca nesta revisão.
 
-## Questões em aberto para Rogerio
+## Decisões registradas para o módulo
 
-1. Qual remetente e volume de lançamento? Recomendo subdomínio dedicado por empresa, Amazon SES e piloto de 1.000 envios/dia após confirmar custos e cotas.
-2. Qual funil, etapa e vendedor recebem cada oferta? Recomendo seleção obrigatória de funil e etapa na publicação, vendedor opcional e revisão humana quando houver mais de um negócio ativo.
-3. Qual política de confirmação e retenção aprovar? Recomendo dupla confirmação para e-mail, aceite separado para WhatsApp, visitas por 30 dias e eventos identificáveis por 180 dias, com validação jurídica.
-4. Quais pesos e limites iniciam a passagem automática? Recomendo perfil ≥60 e interesse ≥40, simulação antes da ativação e nenhuma regressão automática de cliente.
-5. Quem pode publicar e retomar campanhas suspensas? Recomendo admin ou owner, com motivo auditado e nova verificação do domínio.
-6. Qual domínio hospeda as páginas e qual fuso usar? Recomendo subdomínio próprio verificado e America/Sao_Paulo como padrão editável por conta.
+| Tema | Decisão |
+|---|---|
+| Remetente e volume | Para a primeira conta, SMTP próprio condicionado às verificações acima, com remetente de campanha em news.example.com, por exemplo contato@news.example.com. Aquecimento gradual até 450/h. Preservar o e-mail principal da conta e manter separados os e-mails de autenticação e cobrança. |
+| Funil | Exigir funil e etapa ao publicar cada formulário ou oferta. Vendedor opcional. Mais de um negócio ativo exige revisão humana. |
+| Privacidade | Double opt-in de e-mail e autorização independente de WhatsApp. Visitas por 30 dias e eventos identificáveis por 180 dias. Validação jurídica pendente. |
+| Passagem | Perfil ≥60 e interesse ≥40. Exigir simulação antes da ativação. Cliente não regride automaticamente. |
+| Publicação e retomada | Apenas admin ou owner, com nova verificação de domínio e motivo auditado em cada publicação ou retomada de campanha. Registrar a revisão e o motivo em mkt_events. |
+| Páginas e fuso | lp.example.com e America/Sao_Paulo na primeira conta. Domínio e fuso editáveis por conta. |
 
-Aguardar aprovação escrita do Rogerio antes de implementar.
+## Pendências para liberar o piloto
+
+1. A HostGator aceita formalmente campanhas neste contrato? Recomenda-se manter o bloqueio até obter autorização expressa. Se a negativa persistir, voltar ao responsável pelo produto para decisão sobre o transporte.
+2. A VPS tem SMTP e IMAP seguros, retorno VERP e controle de PTR? Recomenda-se comprovar esses recursos e avaliar a listagem de rede antes de qualquer piloto. Não presumir Exim ou licença cPanel.
+
+Aguardar nova aprovação escrita do responsável pelo produto antes da fase 1.
