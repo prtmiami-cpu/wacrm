@@ -116,6 +116,9 @@ export interface Contact {
   /** WhatsApp username without the leading @. Display only: usernames
    *  are user-changeable, so they must never key a contact. */
   wa_username?: string | null;
+  /** IGSID de quem escreveu no Instagram Direct (migration 075). */
+  instagram_user_id?: string | null;
+  instagram_username?: string | null;
   name?: string;
   email?: string;
   company?: string;
@@ -171,11 +174,15 @@ export interface ContactNote {
 
 export type ConversationStatus = 'open' | 'pending' | 'closed';
 
+export type ConversationChannel = "whatsapp" | "instagram" | "webchat" | "form";
+
 export interface Conversation {
   id: string;
   user_id: string;
   contact_id: string;
   status: ConversationStatus;
+  /** Canal por onde a conversa chegou (migration 075). Ausente = WhatsApp. */
+  channel?: ConversationChannel;
   assigned_agent_id?: string;
   last_message_text?: string;
   last_message_at?: string;

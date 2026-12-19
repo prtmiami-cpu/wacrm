@@ -351,7 +351,13 @@
       "noConversations": "No conversations found",
       "noMessagesYet": "No messages yet",
       "unknown": "Unknown",
-      "newMessage": "New message"
+      "newMessage": "New message",
+      "channel": {
+        "whatsapp": "WhatsApp",
+        "instagram": "Instagram",
+        "webchat": "Site chat",
+        "form": "Form"
+      }
     },
     "messageThread": {
       "backToConversations": "Back to conversations",
@@ -2048,7 +2054,8 @@
       "deals": "Deals & currency",
       "inbox": "Inbox",
       "members": "Team members",
-      "api": "API keys"
+      "api": "API keys",
+      "channels": "Channels"
     },
     "groups": {
       "account": "Account",
@@ -3106,5 +3113,42 @@
     "toastFailedCreate": "Could not create the task",
     "toastFailedUpdate": "Could not update the task",
     "toastFailedDelete": "Could not delete the task"
+  },
+  "Channels": {
+    "title": "Channels",
+    "description": "Receive leads from Instagram Direct, your website form and your website chat. Each message creates or reuses a lead and opens a conversation in the inbox.",
+    "limitsNote": "Instagram replies follow Instagram's 24-hour window. Automations, flows and the AI agent still answer only WhatsApp conversations.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "save": "Save",
+    "saved": "Saved",
+    "instagram": {
+      "title": "Instagram Direct",
+      "status": "Connected: {username}",
+      "help": "Use an Instagram professional account and a token from the Instagram API with Instagram login (permission instagram_business_manage_messages). In the Meta app, set the webhook below with the verify token from INSTAGRAM_VERIFY_TOKEN and subscribe to \"messages\".",
+      "webhookUrl": "Webhook URL",
+      "token": "Instagram access token",
+      "connect": "Connect",
+      "replace": "Replace token",
+      "disconnect": "Disconnect Instagram",
+      "connected": "Instagram connected",
+      "connectedNoWebhook": "Instagram connected, but the webhook subscription failed. Check the Meta app."
+    },
+    "sites": {
+      "title": "Website form and chat",
+      "help": "Add your website, paste the chat code at the end of the page, before the closing body tag and/or use the form code. Only the listed domains can send.",
+      "namePlaceholder": "Site name, e.g. Main website",
+      "add": "Add site",
+      "chat": "Chat widget",
+      "form": "Form",
+      "widgetCode": "Chat code",
+      "formCode": "Form code (example)",
+      "origins": "Allowed domains (one per line)",
+      "originsHelp": "Empty list accepts any domain. Use *.yourdomain.com for subdomains.",
+      "welcome": "Welcome message",
+      "rotateKey": "New key",
+      "confirmRotate": "Generate a new key? The old code stops working right away.",
+      "confirmDelete": "Remove the site {name}? The chat and form on it stop working."
+    }
   }
 }
