@@ -57,3 +57,13 @@ do PR não autoriza envio. O procedimento abaixo é para a versão com a 087.
    Os limites móveis da 086 continuam em vigor.
 6. Para suspender, desligar sending_enabled por conta e manter a recepção de
    eventos. Preservar a migration e as supressões. Não ativar SMTP na VPS.
+
+### Confirmação em navegadores com política no-referrer
+
+O GET nunca confirma a inscrição. Somente o botão de confirmação inicia um
+POST para o mesmo site. Manter no-referrer sem divulgar o caminho assinado,
+sem redirecionar e sem relaxar a validação de Origin. Um formulário HTML
+nativo pode enviar Origin nulo com essa política. Usar Fetch em modo cors
+com URL relativa fixa para a confirmação e mostrar o resultado na página.
+Falhas não devem mostrar sucesso nem repetir o envio automaticamente.
+O descadastro continua disponível sem JavaScript.
