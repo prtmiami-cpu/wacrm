@@ -19,21 +19,21 @@ export interface Sender {
   checked_at: string | null
 }
 
-export function allowed(d: Sender) {
-  const age = Date.now() - Date.parse(d.reputation_checked_at ?? '')
-  const check = Date.now() - Date.parse(d.checked_at ?? '')
+export function allowed(sender: Sender) {
+  const age = Date.now() - Date.parse(sender.reputation_checked_at ?? '')
+  const check = Date.now() - Date.parse(sender.checked_at ?? '')
   return (
     process.env.MARKETING_SEND_ENABLED === 'true' &&
     !!process.env.BREVO_API_KEY?.trim() &&
     (process.env.BREVO_WEBHOOK_SECRET?.length ?? 0) >= 32 &&
     !!process.env.NEXT_PUBLIC_SITE_URL?.startsWith('https://') &&
-    d.email_provider === 'brevo' &&
-    d.sending_enabled &&
-    d.contract_approved &&
-    d.technical_approved &&
-    d.status === 'verified' &&
-    validHost(d.host) &&
-    /^[a-z0-9][a-z0-9_+-]{0,63}$/.test(d.sender_local) &&
+    sender.email_provider === 'brevo' &&
+    sender.sending_enabled &&
+    sender.contract_approved &&
+    sender.technical_approved &&
+    sender.status === 'verified' &&
+    validHost(sender.host) &&
+    /^[a-z0-9][a-z0-9_+-]{0,63}$/.test(sender.sender_local) &&
     age >= 0 &&
     age < 86400000 &&
     check >= 0 &&
@@ -61,8 +61,8 @@ export async function authenticatedDomains(): Promise<Set<string>> {
   }
   return new Set(
     domains
-      .filter((d) => d.authenticated === true && d.verified === true)
-      .map((d) => d.domain_name.toLowerCase())
+      .filter((domain) => domain.authenticated === true && domain.verified === true)
+      .map((domain) => domain.domain_name.toLowerCase())
   )
 }
 export function messageId(value: unknown) {
@@ -70,19 +70,19 @@ export function messageId(value: unknown) {
   const id = value.trim().replace(/^<([^<>]+)>$/, '$1')
   return /^[^\s<>]{1,512}$/.test(id) ? id : null
 }
-export function brevoTransport(d: Sender): EmailTransport {
+export function brevoTransport(sender: Sender): EmailTransport {
   return {
     async send(mail) {
       const id = mail.messageId.slice(1).split('@')[0]
       if (
-        !allowed(d) ||
+        !allowed(sender) ||
         !uuid(id) ||
-        mail.messageId !== '<' + id + '@' + d.host + '>' ||
-        mail.from !== 'contato@' + d.host
+        mail.messageId !== '<' + id + '@' + sender.host + '>' ||
+        mail.from !== 'contato@' + sender.host
       )
         throw new Error('Transport disabled')
       const res = await api('smtp/email', {
-        sender: { email: d.sender_local + '@' + d.host },
+        sender: { email: sender.sender_local + '@' + sender.host },
         to: [{ email: mail.to }],
         subject: mail.subject,
         htmlContent: mail.html,
@@ -132,19 +132,19 @@ export async function receive(db: SupabaseClient, body: Record<string, unknown>)
   const signed = typeof token === 'string' ? verify('brevo', token) : null
   // A signed correlation can arrive before the POST receipt. Otherwise only
   // an already persisted provider message ID can identify the delivery.
-  const { data: d, error } = await db
+  const { data: delivery, error } = await db
     .from('mkt_deliveries')
     .select('id,account_id,brevo_message_id')
     .eq(signed ? 'id' : 'brevo_message_id', signed ?? mid)
     .maybeSingle()
   if (error) throw new Error('Lookup unavailable')
-  if (!d || (d.brevo_message_id && d.brevo_message_id !== mid)) return false
+  if (!delivery || (delivery.brevo_message_id && delivery.brevo_message_id !== mid)) return false
   const stamp = Number(body.ts_event ?? body.ts)
   if (!Number.isSafeInteger(stamp) || stamp <= 0 || stamp > Date.now() / 1000 + 300) return false
   const key = createHash('sha256')
     .update(
       JSON.stringify([
-        d.id,
+        delivery.id,
         mid,
         kind,
         kind === 'click' || kind === 'open' ? [stamp, body.link ?? ''] : null,
@@ -152,8 +152,8 @@ export async function receive(db: SupabaseClient, body: Record<string, unknown>)
     )
     .digest('hex')
   const result = await db.rpc('mkt_brevo_event', {
-    target: d.id,
-    recipient: mac(d.account_id, 'email', email),
+    target: delivery.id,
+    recipient: mac(delivery.account_id, 'email', email),
     mid,
     kind_in: kind,
     event_id: 'brevo:' + key,

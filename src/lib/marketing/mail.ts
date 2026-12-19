@@ -12,14 +12,14 @@ export interface Letter {
 export interface EmailTransport {
   send(mail: Letter): Promise<string>
 }
-const esc = (s: string) =>
-  s
+const esc = (text: string) =>
+  text
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
 export function letter(
-  d: { id: string; permission_id: string; mail_kind: string },
+  delivery: { id: string; permission_id: string; mail_kind: string },
   host: string,
   to: string,
   base: string,
@@ -27,33 +27,42 @@ export function letter(
   analytics: boolean,
   links: string[]
 ): Letter {
-  const leave = ticket('unsubscribe', d.permission_id)
+  const leave = ticket('unsubscribe', delivery.permission_id)
   const unsub = base + '/preferences/' + leave
-  const confirm = d.mail_kind === 'confirm'
+  const confirm = delivery.mail_kind === 'confirm'
   const text = confirm
     ? 'Confirme sua inscrição em até 24 horas: ' +
       base +
       '/preferences/' +
-      ticket('confirm', d.permission_id)
+      ticket('confirm', delivery.permission_id)
     : welcome
   let html = esc(text).replaceAll('\n', '<br>')
   if (confirm)
     html =
       '<a href="' +
-      esc(base + '/preferences/' + ticket('confirm', d.permission_id)) +
+      esc(base + '/preferences/' + ticket('confirm', delivery.permission_id)) +
       '">Confirmar inscrição</a>'
   else if (analytics) {
-    for (const [i, url] of links.entries())
+    for (const [index, url] of links.entries())
       html = html.replaceAll(
         esc(url),
-        '<a href="' + base + '/t/c/' + i + '~' + ticket('c' + i, d.id) + '">' + esc(url) + '</a>'
+        '<a href="' +
+          base +
+          '/t/c/' +
+          index +
+          '~' +
+          ticket('c' + index, delivery.id) +
+          '">' +
+          esc(url) +
+          '</a>'
       )
-    html += '<img alt="" width="1" height="1" src="' + base + '/t/o/0~' + ticket('o0', d.id) + '">'
+    html +=
+      '<img alt="" width="1" height="1" src="' + base + '/t/o/0~' + ticket('o0', delivery.id) + '">'
   }
   return {
     from: 'contato@' + host,
     to,
-    messageId: '<' + d.id + '@' + host + '>',
+    messageId: '<' + delivery.id + '@' + host + '>',
     subject: confirm ? 'Confirme sua inscrição' : 'Boas-vindas',
     text: text + '\n\nDescadastrar: ' + unsub,
     html: html + '<p><a href="' + unsub + '">Descadastrar</a></p>',
@@ -61,22 +70,24 @@ export function letter(
       'List-Unsubscribe': '<' + base + '/api/marketing/preferences/' + leave + '>',
       'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
     },
-    envelope: { from: 'b+' + mac('return', d.id) + '@' + host, to },
+    envelope: { from: 'b+' + mac('return', delivery.id) + '@' + host, to },
   }
 }
 export function classify(error: unknown, attempt: number) {
-  const e = error as { responseCode?: number; response?: string; code?: string }
-  const code = e?.responseCode ?? 0
-  const quota = /hourly|rate limit|too many messages|limite de envios/i.test(e?.response ?? '')
-  if (e?.code === 'EAUTH' || code === 535 || code === 530)
+  const failure = error as { responseCode?: number; response?: string; code?: string }
+  const code = failure?.responseCode ?? 0
+  const quota = /hourly|rate limit|too many messages|limite de envios/i.test(
+    failure?.response ?? ''
+  )
+  if (failure?.code === 'EAUTH' || code === 535 || code === 530)
     return { status: 'failed', reason: 'auth', delay: 0 }
   if (!quota && code >= 500)
     return {
       status: 'failed',
-      reason: code === 550 && /5\.1\.1/.test(e?.response ?? '') ? 'hard_bounce' : 'rejected',
+      reason: code === 550 && /5\.1\.1/.test(failure?.response ?? '') ? 'hard_bounce' : 'rejected',
       delay: 0,
     }
-  if (quota || code >= 400 || e?.code === 'EDNS' || e?.code === 'ECONNECTION')
+  if (quota || code >= 400 || failure?.code === 'EDNS' || failure?.code === 'ECONNECTION')
     return {
       status: attempt >= 5 ? 'failed' : 'queued',
       reason: quota ? 'quota' : 'retry',

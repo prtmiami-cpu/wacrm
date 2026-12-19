@@ -26,30 +26,31 @@ export function MarketingHistory({ id }: { id: string }) {
   const { accountRole } = useAuth()
   const [status, setStatus] = useState('')
   useEffect(() => {
-    const c = new AbortController()
-    fetch('/api/marketing/contacts/' + id + '/events', { signal: c.signal })
-      .then((r) => (r.ok ? r.json() : []))
+    const controller = new AbortController()
+    fetch('/api/marketing/contacts/' + id + '/events', { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : []))
       .then(setItems)
       .catch(() => {})
-    return () => c.abort()
+    return () => controller.abort()
   }, [id])
   if (!items.length) return null
   return (
     <details className="mt-3 text-sm">
       <summary className="cursor-pointer font-medium">Histórico de marketing</summary>
-      {items.map((e, i) => (
-        <p className="mt-2" key={i}>
-          {new Date(e.occurred_at).toLocaleDateString('pt-BR')} · {labels[e.kind] ?? e.kind}{' '}
-          {e.attributes.offer} {e.attributes.utm?.utm_source}
+      {items.map((event, index) => (
+        <p className="mt-2" key={index}>
+          {new Date(event.occurred_at).toLocaleDateString('pt-BR')} ·{' '}
+          {labels[event.kind] ?? event.kind} {event.attributes.offer}{' '}
+          {event.attributes.utm?.utm_source}
         </p>
       ))}
       {accountRole === 'owner' && (
         <details className="mt-3">
           <summary>Solicitação do titular</summary>
           <form
-            onSubmit={async (e) => {
-              e.preventDefault()
-              const values = new FormData(e.currentTarget)
+            onSubmit={async (event) => {
+              event.preventDefault()
+              const values = new FormData(event.currentTarget)
               const action = values.get('action')
               if (
                 action === 'erase' &&
