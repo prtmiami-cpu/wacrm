@@ -15,6 +15,28 @@ do PR não autoriza envio. O procedimento abaixo é para a versão com a 087.
 6. Rodar os testes em src/lib/marketing. O teste de banco usa PGlite com os papéis e esquemas auxiliares do Supabase simulados, aplica as migrations existentes, verifica RLS e testa o fluxo com caixa em memória. A suíte não envia e-mail real.
 7. Testar os direitos do titular apenas em contatos sintéticos. A exclusão do proprietário exige protocolo, identidade verificada e liberação de retenção. Ela remove o contato e suas conversas pelo relacionamento do CRM, mantém os negócios anonimizados e os contadores. Examinar separadamente referências externas, anexos e obrigações legais antes de atender um pedido real.
 
+## Contrato HTTP e manutenção da fase 1
+
+A refatoração mantém os endereços e formatos usados no painel. Cada rota aceita
+apenas o método e o caminho documentados. Sufixos extras deixam de ser aceitos.
+Usar nomes descritivos no TypeScript e manter as chaves dos contratos SQL,
+os identificadores dos links assinados e as colunas existentes.
+
+| Caminho relativo a /api/marketing | Método | Papel mínimo |
+|---|---|---|
+| reports | GET | viewer |
+| contacts/[contactId]/events | GET | viewer |
+| domains | POST | admin |
+| assets | POST | admin |
+| assets/[assetId]/publish | POST | admin |
+| privacy/requests | POST | owner |
+
+Os POST do painel exigem origem local e JSON. Consultar a permissão de escrita
+da conta antes de editar domínio, criar formulário ou publicar. O exercício
+de direitos de privacidade continua disponível durante a suspensão do plano.
+Manter os fluxos públicos de preferências e do webhook separados da sessão do painel.
+Validar esses limites, os parâmetros e o isolamento por conta com testes de rota.
+
 ## Canal Brevo
 
 1. Registrar o domínio de envio em Marketing. O operador vincula a conta ao
@@ -57,25 +79,3 @@ do PR não autoriza envio. O procedimento abaixo é para a versão com a 087.
    Os limites móveis da 086 continuam em vigor.
 6. Para suspender, desligar sending_enabled por conta e manter a recepção de
    eventos. Preservar a migration e as supressões. Não ativar SMTP na VPS.
-
-## Contrato HTTP e manutenção da fase 1
-
-A refatoração mantém os endereços e formatos usados no painel. Cada rota aceita
-apenas o método e o caminho documentados. Sufixos extras deixam de ser aceitos.
-Usar nomes descritivos no TypeScript e manter as chaves dos contratos SQL,
-os identificadores dos links assinados e as colunas existentes.
-
-| Caminho relativo a /api/marketing | Método | Papel mínimo |
-|---|---|---|
-| reports | GET | viewer |
-| contacts/[contactId]/events | GET | viewer |
-| domains | POST | admin |
-| assets | POST | admin |
-| assets/[assetId]/publish | POST | admin |
-| privacy/requests | POST | owner |
-
-Os POST do painel exigem origem local e JSON. Consultar a permissão de escrita
-da conta antes de editar domínio, criar formulário ou publicar. O exercício
-de direitos de privacidade continua disponível durante a suspensão do plano.
-Manter os fluxos públicos de preferências e do webhook separados da sessão do painel.
-Validar esses limites, os parâmetros e o isolamento por conta com testes de rota.
