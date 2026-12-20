@@ -189,6 +189,10 @@ Cada fase é um PR (ou uma sequência curta) e só começa depois do merge da an
 
 **Tarefa atual: somente RF-KOM-001 e RF-KOM-002 e seus subitens.** O restante da fase segue em tarefas próprias. RF-KOM-008 e RF-KOM-014 ficam fora desta entrega.
 
+**Estado de RF-KOM-001 na branch de implementação.** A migration 089 resolve o negócio na primeira mensagem de WhatsApp, Instagram ou webchat. O canal usa `incoming_pipeline_id` ou o primeiro funil da conta, inicializado se necessário. Evidências em `src/lib/deals/incoming.test.ts` (RF-KOM-001-T01 a T13) e `supabase/ci/incoming-concurrency.sh`. A visibilidade pendente e as decisões sobre a Entrada seguem em aberto.
+
+**Pendência de atomicidade do RF-KOM-001 (SDD-48).** O fluxo grava contato e conversa antes da transação que inclui mensagem, marca de processamento e negócio. Se a criação do negócio falhar, contato e conversa podem permanecer para o reprocessamento (RF-KOM-001-T11). Falta incluir a resolução do contato e da conversa na mesma transação e verificar que uma falha desfaz todas as novas gravações sem afetar registros preexistentes.
+
 - Testar mensagens simultâneas, reentrega, novo chat duplicado, vínculo manual, recusa sem perda de histórico, decisões concorrentes e visibilidade antes e depois de cada ação. Verificar isolamento por conta e permissões via SQL e HTTP.
 - Testar ativação, desativação e reativação sem perda de cartões, proteção da etapa em funis novos e existentes e ausência de regressão no Marketing.
 - Testar RF-KOM-001b a 001e e RF-KOM-002d a 002e, incluindo retorno concorrente após recusa, vínculo com e sem confirmação e `create_deal` com e sem criação automática prévia no mesmo evento.

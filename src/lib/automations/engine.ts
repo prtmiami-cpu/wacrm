@@ -37,6 +37,8 @@ const tErr = getT('LibErrors.engine')
 // ------------------------------------------------------------
 
 export interface AutomationContext {
+  /** Internal messages.id for this inbound event, never the provider ID. */
+  inbound_message_id?: string
   /** Raw message text, for keyword_match + message_content conditions. */
   message_text?: string
   /** Conversation the event belongs to, if any. */
@@ -225,7 +227,7 @@ export interface AwaitingReplyInput {
   contactId: string
   /** The inbound that may be the reply. Overwrites the parked run's
    *  message fields so the steps after the wait see the reply. */
-  context: Pick<AutomationContext, 'message_text' | 'conversation_id' | 'interactive_reply_id'>
+  context: Pick<AutomationContext, 'inbound_message_id' | 'message_text' | 'conversation_id' | 'interactive_reply_id'>
 }
 
 /**
@@ -301,8 +303,9 @@ export async function resumeAwaitingReply(input: AwaitingReplyInput): Promise<bo
       contactId: pending.contact_id,
       context: {
         ...(pending.context ?? {}),
-        // Always overwrite all three, so a typed reply can't inherit a
+        // Always overwrite the inbound context, so a typed reply can't inherit a
         // stale tap id from the message that started the run.
+        inbound_message_id: input.context.inbound_message_id,
         message_text: input.context.message_text ?? '',
         conversation_id: input.context.conversation_id,
         interactive_reply_id: input.context.interactive_reply_id,
@@ -971,6 +974,19 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
     }
 
     case 'create_deal': {
+      // RF-KOM-001: a delayed or repeated step must not create a second
+      // deal for the exact message already handled by the inbound trigger.
+      if (args.context.inbound_message_id && args.contactId) {
+        const { data, error } = await db
+          .from('deals')
+          .select('id')
+          .eq('account_id', args.automation.account_id)
+          .eq('contact_id', args.contactId)
+          .eq('inbound_message_id', args.context.inbound_message_id)
+          .maybeSingle()
+        if (error) throw error
+        if (data) return 'deal already created by inbound message'
+      }
       const cfg = step.step_config as CreateDealStepConfig
       if (!cfg.pipeline_id || !cfg.stage_id) throw new Error(tErr('needsPipelineStage'))
       // A "deal entered stage X" automation that creates a deal in

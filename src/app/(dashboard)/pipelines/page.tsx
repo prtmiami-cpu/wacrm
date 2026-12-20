@@ -112,35 +112,16 @@ export default function PipelinesPage() {
     [supabase],
   );
 
-  const seedDefaultPipeline = useCallback(async (): Promise<Pipeline | null> => {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    const user = session?.user;
-    if (!user) return null;
-    // pipelines.account_id is NOT NULL post-017 with no DB default.
+  // Use the same account lock as the inbound message trigger (RF-KOM-001).
+  const seedDefaultPipeline = useCallback(async () => {
     if (!accountId) return null;
-
-    const { data: pipeline, error } = await supabase
-      .from("pipelines")
-      .insert({ user_id: user.id, account_id: accountId, name: t("defaultPipelineName") })
-      .select()
-      .single();
-
-    if (error || !pipeline) {
-      console.error("Failed to seed pipeline:", error?.message);
-      return null;
-    }
-
-    const stagesPayload = SPEC_DEFAULT_STAGES.map((s) => ({
-      pipeline_id: pipeline.id,
-      name: t(`defaultStages.${s.nameKey}`),
-      color: s.color,
-      position: s.position,
-    }));
-    await supabase.from("pipeline_stages").insert(stagesPayload);
-
-    return pipeline as Pipeline;
+    const { data, error } = await supabase.rpc("ensure_first_pipeline", {
+      p_account: accountId,
+      p_name: t("defaultPipelineName"),
+      p_stages: SPEC_DEFAULT_STAGES.map((s) => t(`defaultStages.${s.nameKey}`)),
+    });
+    if (error) console.error("Failed to seed pipeline:", error.message);
+    return data;
   }, [supabase, accountId, t]);
 
   // Initial load + seed-if-empty
@@ -238,7 +219,7 @@ export default function PipelinesPage() {
   const handleAddDeal = useCallback(
     (stageId?: string) => {
       setEditingDeal(null);
-      setDefaultStageId(stageId ?? stages[0]?.id ?? "");
+      setDefaultStageId(stageId ?? stages.find((s) => s.kind !== "incoming")?.id ?? "");
       setDealFormOpen(true);
     },
     [stages],
@@ -286,7 +267,7 @@ export default function PipelinesPage() {
       pipeline_id: pipeline.id,
       name: t(`defaultStages.${s.nameKey}`),
       color: s.color,
-      position: s.position,
+      position: s.position + 1, // Position zero belongs to Entrada.
     }));
     await supabase.from("pipeline_stages").insert(stagesPayload);
 

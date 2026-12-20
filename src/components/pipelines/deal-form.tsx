@@ -118,7 +118,7 @@ export function DealForm({
       setValue("");
       setCurrency(defaultCurrency);
       setContactId("");
-      setStageId(defaultStageId || stages[0]?.id || "");
+      setStageId(defaultStageId || stages.find((s) => s.kind !== "incoming")?.id || "");
       setAssignedTo("");
       setExpectedCloseDate("");
       setNotes("");

@@ -1304,6 +1304,18 @@ describe('inbound webhook: first_inbound_message fires once', () => {
       ([arg]) => arg.triggerType === 'first_inbound_message',
     ).length
 
+  it('RF-KOM-001-T01 encaminha origem e ID interno da mensagem do novo contato', async () => {
+    mockFindExistingContact.mockResolvedValue(null)
+    await runWebhook()
+    expect(h.state.contactInserts).toHaveLength(1)
+    expect(h.state.upsertCalls[0].row).toMatchObject({
+      sender_type: 'customer', inbound_channel: 'whatsapp', message_id: TEXT_MESSAGE.id,
+    })
+    expect(h.runAutomationsForTrigger.mock.calls.some(
+      ([arg]) => arg.context.inbound_message_id === 'msg-1'
+    )).toBe(true)
+  })
+
   it('claims the conversation atomically so a concurrent second message does not refire it', async () => {
     await runWebhook()
     h.state.afterCallbacks = []
