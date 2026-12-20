@@ -8,6 +8,7 @@ Especificação aprovada para a fase 1. A [especificação v2](../spec-v2.md) co
 Esta revisão substitui as instruções de SMTP próprio, IMAP, VERP e VPS para
 RF-MKT-007/008/010/011. A operação usa a API transacional Brevo somente para
 confirmação e boas-vindas. Campanhas em massa ficam fora deste transporte.
+O transporte das campanhas da Fase 2 está proposto em [fase-2.md](fase-2.md), seção 2.
 
 - RF-MKT-007 exige vínculo da conta ao domínio pelo operador, autenticação
   e verificação no Brevo, aprovações contratual e técnica,
