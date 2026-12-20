@@ -8,30 +8,30 @@ export async function capture(
   site: SiteChannelRow,
   origin: string | null,
   form: FormSubmission,
-  b: Record<string, unknown>,
+  payload: Record<string, unknown>,
   ip: string
 ) {
-  const { asset, requestId } = b
+  const { asset, requestId } = payload
   const invalid = () => json(origin, { error: 'Confira os campos e tente novamente.' }, 422)
   if (!origin || !uuid(asset) || !uuid(requestId)) return invalid()
   const db = supabaseAdmin(),
-    a = site.account_id
-  const { data: f } = await db
+    accountId = site.account_id
+  const { data: publishedForm } = await db
     .from('mkt_assets')
     .select('settings')
     .eq('id', asset)
-    .eq('account_id', a)
+    .eq('account_id', accountId)
     .eq('site_channel_id', site.id)
     .eq('status', 'published')
     .eq('kind', 'form')
     .maybeSingle()
-  if (!f) return json(origin, { error: 'Oferta indisponível' }, 404)
-  const fields = fieldsFor(f.settings.fields, b.fields ?? {})
+  if (!publishedForm) return json(origin, { error: 'Oferta indisponível' }, 404)
+  const fields = fieldsFor(publishedForm.settings.fields, payload.fields ?? {})
   const phone = form.phone?.replace(/\D/g, '') || null
   const consent = {
-    email: b.allowEmail === true,
-    whatsapp: b.allowWhatsApp === true,
-    analytics: b.allowAnalytics === true,
+    email: payload.allowEmail === true,
+    whatsapp: payload.allowWhatsApp === true,
+    analytics: payload.allowAnalytics === true,
   }
   if (!fields || (consent.email && !form.email) || (consent.whatsapp && !phone)) return invalid()
   const body = {
@@ -40,20 +40,20 @@ export async function capture(
     phone,
     fields,
     consent,
-    utm: attribution(b.utm, consent.analytics),
-    summary: formatFormMessage({ ...form, extra: {}, pageUrl: null }, f.settings.title),
+    utm: attribution(payload.utm, consent.analytics),
+    summary: formatFormMessage({ ...form, extra: {}, pageUrl: null }, publishedForm.settings.title),
     address: {
-      email: form.email ? mac(a, 'email', form.email) : null,
-      whatsapp: phone ? mac(a, 'phone', phone) : null,
-      analytics: mac(a, 'analytics', requestId),
+      email: form.email ? mac(accountId, 'email', form.email) : null,
+      whatsapp: phone ? mac(accountId, 'phone', phone) : null,
+      analytics: mac(accountId, 'analytics', requestId),
     },
   }
   const { data, error } = await db.rpc('mkt_capture', {
-    a,
+    a: accountId,
     site: site.id,
     asset,
     req: requestId,
-    body: { ...body, ip: mac(a, site.id, ip) },
+    body: { ...body, ip: mac(accountId, site.id, ip) },
     fingerprint: mac(asset, JSON.stringify(body)),
   })
   if (error) return json(origin, { error: 'Falha na captura. Tente novamente.' }, 503)

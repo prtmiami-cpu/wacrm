@@ -16,57 +16,55 @@ export async function GET(
   const id = verify(kind + index, proof ?? '')
   if (!id) return invalid()
   const db = supabaseAdmin()
-  const { data: d } = await db
+  const { data: delivery } = await db
     .from('mkt_deliveries')
     .select('account_id,contact_id,campaign_id,permission_id')
     .eq('id', id)
     .maybeSingle()
-  if (!d) return invalid()
-  const { data: p } = await db
+  if (!delivery) return invalid()
+  const { data: permission } = await db
     .from('mkt_permissions')
     .select('proof,status')
-    .eq('account_id', d.account_id)
-    .eq('id', d.permission_id)
+    .eq('account_id', delivery.account_id)
+    .eq('id', delivery.permission_id)
     .maybeSingle()
-  if (!p || p.status !== 'granted') return invalid()
+  if (!permission || permission.status !== 'granted') return invalid()
   let url: string | null = null
   if (kind === 'c') {
-    const { data: c } = await db
+    const { data: campaign } = await db
       .from('mkt_campaigns')
       .select('asset_id')
-      .eq('account_id', d.account_id)
-      .eq('id', d.campaign_id)
+      .eq('account_id', delivery.account_id)
+      .eq('id', delivery.campaign_id)
       .maybeSingle()
-    if (!c) return invalid()
-    const { data: f } = await db
+    if (!campaign) return invalid()
+    const { data: asset } = await db
       .from('mkt_assets')
       .select('blocks')
-      .eq('account_id', d.account_id)
-      .eq('id', c.asset_id)
+      .eq('account_id', delivery.account_id)
+      .eq('id', campaign.asset_id)
       .maybeSingle()
-    url = allowedLink(f?.blocks.links?.[Number(index)] ?? '', f?.blocks.hosts ?? [])
+    url = allowedLink(asset?.blocks.links?.[Number(index)] ?? '', asset?.blocks.hosts ?? [])
     if (!url) return invalid()
   }
   const { data: consent } = await db
     .from('mkt_permissions')
     .select('id')
-    .eq('account_id', d.account_id)
-    .eq('contact_id', d.contact_id)
+    .eq('account_id', delivery.account_id)
+    .eq('contact_id', delivery.contact_id)
     .eq('channel', 'analytics')
     .eq('status', 'granted')
-    .contains('proof', { submission: p.proof.submission })
+    .contains('proof', { submission: permission.proof.submission })
     .maybeSingle()
   if (consent)
-    await db
-      .from('mkt_events')
-      .insert({
-        account_id: d.account_id,
-        contact_id: d.contact_id,
-        delivery_id: id,
-        kind: kind === 'o' ? 'open' : 'click',
-        event_key: crypto.randomUUID(),
-        occurred_at: new Date().toISOString(),
-        attributes: { index },
-      })
+    await db.from('mkt_events').insert({
+      account_id: delivery.account_id,
+      contact_id: delivery.contact_id,
+      delivery_id: id,
+      kind: kind === 'o' ? 'open' : 'click',
+      event_key: crypto.randomUUID(),
+      occurred_at: new Date().toISOString(),
+      attributes: { index },
+    })
   return url ? new Response(null, { status: 302, headers: { ...headers, Location: url } }) : pixel()
 }

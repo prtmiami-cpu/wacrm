@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { logMarketingFailure } from '@/lib/marketing/cron-error'
 import { checkCronAuth } from '@/lib/cron/auth'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
 import {
@@ -39,13 +40,15 @@ export async function GET(request: Request) {
 
   const admin = supabaseAdmin()
   if (process.env.MARKETING_SECRET || process.env.BREVO_API_KEY) {
-    const {after} = await import('next/server')
-    after(async()=>{
+    const { after } = await import('next/server');
+    after(async () => {
       try {
-        const {marketingCron}=await import('@/lib/marketing/jobs')
-        await marketingCron(admin)
-      } catch { console.error('[marketing] queue or provider unavailable') }
-    })
+        const { marketingCron } = await import('@/lib/marketing/jobs');
+        await marketingCron(admin);
+      } catch (error) {
+        logMarketingFailure(error);
+      }
+    });
   }
   // Fire "deal entered stage" automations queued by migration 072.
   const stageEvents = await drainDealStageEvents(admin, runAutomationsForTrigger)

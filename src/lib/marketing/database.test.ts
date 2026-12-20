@@ -21,7 +21,7 @@ test('marketing: migrations, isolation and funnel', async () => {
  create publication supabase_realtime;`)
   const dir = 'supabase/migrations/'
   for (const name of readdirSync(dir)
-    .filter((n) => n.endsWith('.sql') && Number(n.slice(0, 3)) <= 87)
+    .filter((n) => n.endsWith('.sql') && Number(n.slice(0, 3)) <= 88)
     .sort()) {
     try {
       await db.exec(readFileSync(dir + name, 'utf8'))
@@ -59,6 +59,9 @@ test('marketing: migrations, isolation and funnel', async () => {
       `select mkt_capture('${a}','${site}','${asset}','${request}','${digest}','${JSON.stringify({ email: 'customer@example.invalid', summary: 'Pedido', fields: {}, address: { email: 'test' }, consent: { email: true }, ...body })}')`
     )
   await db.exec('set role service_role')
+  await expect(db.query(`select mkt_publish('${b}','${asset}','${other}')`)).rejects.toMatchObject({
+    code: 'P0002',
+  })
   expect(await capture()).toBe('created')
   expect(await capture()).toBe('duplicate')
   expect(await capture(req, 'changed')).toBe('conflict')
@@ -73,9 +76,20 @@ test('marketing: migrations, isolation and funnel', async () => {
     )
   expect(await reserve()).toBe(false)
   await db.exec(`update mkt_domains set email_provider='brevo', contract_approved=true,
-    technical_approved=true, diagnostics='{"Brevo":true}', reputation_checked_at=now() where id='${domain}'`)
+    technical_approved=true, diagnostics='{"Brevo":true}' where id='${domain}'`)
   expect(await reserve()).toBe(false)
-  await db.exec(`update mkt_domains set sending_enabled=true where id='${domain}'`)
+  expect(
+    await value(
+      "select count(*) from information_schema.columns where table_schema='public' and table_name='mkt_domains' and column_name='reputation_checked_at'"
+    )
+  ).toBe(0)
+  await db.exec(
+    `update mkt_domains set sending_enabled=true, checked_at=now()-interval '25 hours' where id='${domain}'`
+  )
+  expect(await reserve()).toBe(false)
+  await db.exec(`update mkt_domains set checked_at=now(), status='paused' where id='${domain}'`)
+  expect(await reserve()).toBe(false)
+  await db.exec(`update mkt_domains set status='verified' where id='${domain}'`)
   expect(await reserve()).toBe(true)
   expect(await reserve()).toBe(false)
   const mailbox: Letter[] = []

@@ -17,7 +17,6 @@ const sender = {
   sending_enabled: true,
   contract_approved: true,
   technical_approved: true,
-  reputation_checked_at: new Date().toISOString(),
   daily_limit: 50,
   status: 'verified',
   checked_at: new Date().toISOString(),
@@ -51,12 +50,13 @@ test('RF-MKT-007 network stays off unless explicitly enabled globally and for th
     await expect(brevoTransport(sender).send(mail)).rejects.toThrow()
   }
   vi.stubEnv('MARKETING_SEND_ENABLED', 'true')
+  expect(allowed(sender)).toBe(true)
   for (const patch of [
     { contract_approved: false },
     { technical_approved: false },
     { sending_enabled: false },
     { email_provider: null },
-    { reputation_checked_at: null },
+    { checked_at: null },
     { status: 'paused' },
     { checked_at: '2000-01-01' },
   ]) {
