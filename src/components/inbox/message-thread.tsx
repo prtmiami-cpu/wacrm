@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { IncomingDuplicate } from "./incoming-duplicate";
 import { useAuth } from "@/hooks/use-auth";
 import { usePresence } from "@/hooks/use-presence";
 import { PresenceDot } from "@/components/presence/presence-dot";
@@ -1190,6 +1191,13 @@ export function MessageThread({
           </DropdownMenu>
         </div>
       </div>
+
+      <IncomingDuplicate
+        key={conversation.id}
+        conversationId={conversation.id}
+        resyncToken={resyncToken}
+        hasInbound={messages.some((m) => m.conversation_id === conversation.id && m.sender_type === "customer")}
+      />
 
       {/* Messages Area */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4">

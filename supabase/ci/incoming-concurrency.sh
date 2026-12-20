@@ -13,7 +13,7 @@ for _ in {1..60}; do
   sleep 1
 done
 { echo 'set client_min_messages=warning;'; cat supabase/ci/incoming-fixture.sql
-  for migration in supabase/migrations/0[0-8][0-9]_*.sql supabase/migrations/09[01]_*.sql; do cat "$migration"; echo; done
+  for migration in supabase/migrations/0[0-8][0-9]_*.sql supabase/migrations/09[0123]_*.sql; do cat "$migration"; echo; done
 } | query >/dev/null
 
 user_id=$(query -c "insert into auth.users(email) values('inbound@example.invalid') returning id")
@@ -86,5 +86,25 @@ counts=$(query -c "select count(distinct c.id),count(distinct v.id),count(distin
   join deals d on d.contact_id=c.id where c.phone='999'")
 echo "RF-KOM-002-T10 contacts|conversations|messages|deals: $counts"
 test "$counts" = '1|1|2|1'
+# RF-KOM-001a-T14. Contato com um negócio aberto e sem ingresso processado.
+query -c "insert into contacts(account_id,user_id,name,phone)
+    values ('$account','$user_id','Test3','5550003');
+  insert into conversations(account_id,user_id,contact_id)
+    select '$account','$user_id',id from contacts where account_id='$account' and name='Test3';
+  insert into deals(account_id,user_id,contact_id,pipeline_id,stage_id,title)
+    select '$account','$user_id',c.id,p.id,s.id,'Pedido' from contacts c
+    join pipelines p on p.account_id=c.account_id join pipeline_stages s on s.pipeline_id=p.id
+    where c.name='Test3' and c.account_id='$account' and s.kind='normal' limit 1"
+send 3 chat1 1 & first=$!
+send 3 chat2 0 & second=$!
+send 3 chat1 0 & replay=$!
+for pid in "$first" "$second" "$replay"; do wait "$pid"; done
+counts=$(query -c "select count(distinct d.id),count(distinct a.id),count(distinct m.id)
+  from contacts c join conversations v on v.contact_id=c.id
+  join messages m on m.conversation_id=v.id join deals d on d.contact_id=c.id
+  left join incoming_analyses a on a.conversation_id=v.id and a.duplicate and a.target_deal_id=d.id
+  where c.account_id='$account' and c.name='Test3'")
+echo "RF-KOM-001a-T14 deals|duplicates|messages: $counts"
+test "$counts" = '1|1|2'
 query < supabase/ci/verify-schema.sql
 query < supabase/ci/tenant-write-checks.sql

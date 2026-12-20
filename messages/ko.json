@@ -364,6 +364,7 @@
       }
     },
     "messageThread": {
+      "duplicateDeal": "기존 거래: {title}",
       "backToConversations": "대화 목록으로 돌아가기",
       "hideContactPanel": "연락처 패널 숨기기",
       "showContactPanel": "연락처 패널 표시",
