@@ -48,20 +48,30 @@ Fechar as 18 lacunas para que o ciclo do recon funcione como no original: mensag
 
 | ID | Fase | Função | Recon / CSV | Dado | Quando | Então |
 |---|---|---|---|---|---|---|
-| RF-KOM-001 | 1 | Lead automático | F01 / L8 | um canal com funil de entrada configurado | chega a primeira mensagem de um número novo, duas vezes em paralelo | existe um único negócio aberto na etapa Entrada, ligado ao contato e à conversa, com origem do canal. |
-| RF-KOM-002 | 1 | Etapa Entrada | S03 componente Coluna / L8 | um negócio na Entrada | o agente clica Aceitar ou Recusar | Aceitar move para a primeira etapa normal; Recusar exclui o negócio e mantém contato e conversa, como no original. Negócio já aberto do mesmo contato é reutilizado, sem nova Entrada. |
+| RF-KOM-001 | 1 | Lead automático | F01 / L8 | canal configurado, Entrada ativa e contato novo | duas entregas simultâneas da primeira mensagem | um único negócio em Entrada, com origem, contato pendente e conversa. Reentrega técnica não gera `duplicate`. |
+| RF-KOM-001a | 1 | Duplicidade comercial | F01 / L8 | um único negócio aberto do contato | chega um novo chat elegível | marcar a entrada como `duplicate`, referenciar o negócio existente e preservar sua etapa, sem criar outro negócio. |
+| RF-KOM-001b | 1 | Entrada desativada | F01 / L8 | Entrada inativa e nenhum negócio aberto | chega mensagem elegível | criar o negócio na primeira etapa normal e mostrar o contato na lista de Contatos sem exigir aceite. |
+| RF-KOM-001c | 1 | Vários negócios | F01 / L8 | vários negócios abertos do contato | chega novo chat elegível | marcar `duplicate` e apresentar os negócios para seleção manual, sem criar outro nem escolher automaticamente. |
+| RF-KOM-001d | 1 | Conta sem funil | F01 / L8 | conta sem funil | chegam mensagens simultâneas | inicializar uma única vez o funil padrão da conta e aplicar as regras de Entrada. |
+| RF-KOM-001e | 1 | Precedência | F01 / L8 | criação automática concluída | a automação executaria `create_deal` para o mesmo evento | ignorar essa ação, inclusive em reprocessamentos, sem bloquear ações de outros eventos. |
+| RF-KOM-002 | 1 | Decisão na Entrada | S03 / L8 | negócio pendente | agente aceita ou recusa | aceitar move à primeira etapa normal e libera o contato. Recusar exclui só o negócio pendente e preserva contato, conversa e mensagens. |
+| RF-KOM-002a | 1 | Etapa do sistema | S03 / L8 | funil com Entrada | admin desativa e reativa | a mesma etapa permanece na posição zero. Renomear, excluir, duplicar ou reordenar é proibido mesmo desativada. |
+| RF-KOM-002b | 1 | Vínculo manual | F01 / L8 | chat em análise | agente escolhe Vincular a negócio existente | associar o chat ao negócio escolhido da conta, manter seu histórico e liberar o contato sem deixar outro negócio aberto pelo mesmo ingresso. |
+| RF-KOM-002c | 1 | Visibilidade | S07 / L8 | contato novo pendente na Entrada | antes da aceitação ou vinculação, inclusive após recusa | ocultar na lista de Contatos e nas consultas que a alimentam. Manter o chat acessível à equipe autorizada e os contatos preexistentes visíveis. |
+| RF-KOM-002d | 1 | Retorno após recusa | F01 / L8 | última decisão foi recusa | chega a primeira mensagem elegível posterior à recusa | permitir uma única nova análise, inclusive no mesmo chat. Reentregas, mensagens anteriores e as demais mensagens do ciclo não reabrem a análise. |
+| RF-KOM-002e | 1 | Contatos distintos | F01 / L8 | o chat e o destino pertencem a contatos diferentes da mesma conta | agente solicita o vínculo | sem confirmação explícita, não alterar nada. Com confirmação, vincular o chat sem mesclar nem substituir as identidades. |
 | RF-KOM-003 | 1 | Gatilho: criar tarefa | S10 F03 / L29 | um gatilho de etapa com tarefa "Ligar em 1 dia útil" para o responsável | o negócio entra na etapa duas vezes pelo mesmo evento | uma única tarefa ligada ao negócio, com prazo calculado e responsável válido. |
 | RF-KOM-004 | 1 | Gatilho: mudar etapa | S10 / L29 | uma ação para etapa do mesmo funil | a ação roda | o negócio muda, a 072 registra uma entrada e etapa de outro funil ou de outra conta é rejeitada com log. |
 | RF-KOM-005 | 1 | Gatilho: mudar responsável | S10 / L29 | modo fixo ou rodízio | a ação roda | `deals.assigned_to` recebe um membro ativo da conta; membro removido ou leitor gera falha sem troca. |
 | RF-KOM-006 | 1 | Gatilho: iniciar robô | S10 S11 / L29 | um fluxo ativo com início manual | o negócio entra na etapa | um único `flow_run` começa para o contato; fluxo inativo ou contato com robô em andamento registra o motivo. |
 | RF-KOM-007 | 1 | Aplicar aos que já estão | F03 borda / L29 | três negócios já na etapa | o admin salva o gatilho marcando "aplicar aos atuais" | os três recebem a execução uma vez; sem a marcação, nenhum recebe. |
-| RF-KOM-008 | 1 | Rodízio real | F01 / L22 | três agentes ativos, um ausente da conta | chegam seis leads | a distribuição é 2-2-2 entre os ativos, persistida por conta, válida para conversa e negócio, sem repetir sob concorrência. |
+| RF-KOM-008 | 1 | Round Robin do Salesbot (tarefa separada) | S11 / L22 | três opções ativas | seis execuções | duas por opção, sem avanço duplo. Após 30 dias sem uso ou ao adicionar ou remover opções, recomeçar pela primeira. |
 | RF-KOM-009 | 1 | IA preenche campos | S12 F04 / L23 | agente com campos permitidos "cidade" e "orçamento" | o cliente informa os dois | os valores gravam uma vez, com tipo validado; campo fora da lista é ignorado. |
 | RF-KOM-010 | 1 | IA move etapa | S12 F04 / L23 | regra "qualificado quando orçamento informado → etapa Qualificado" | a condição é atingida | o negócio vai para a etapa, uma só vez, e a ficha mostra que foi a IA. |
 | RF-KOM-011 | 1 | IA cria tarefa | F04 / L23 | passagem para humano configurada com tarefa | a IA passa a conversa | uma tarefa com o resumo vai para o responsável do negócio (ou o agente de passagem), com prazo configurado. |
 | RF-KOM-012 | 2 | Tipos de campo | S17 componente Campo / L28 | campos número, lista, data e moeda | valor inválido chega pela ficha, API ou automação | 422 sem gravação; válido grava normalizado. Campos `text` antigos continuam iguais. |
 | RF-KOM-013 | 2 | Campos no negócio | S05 S17 / L28 | um campo com escopo "negócio" | o agente edita a ficha | o valor fica no negócio, aparece na lista e nos filtros e não vaza para outra conta. |
-| RF-KOM-014 | 2 | Campo obrigatório por etapa | F02 / L11 | etapa Proposta exige "valor" | o cartão é arrastado sem valor, ou movido pela API ou automação | a mudança é recusada no banco, o kanban volta o cartão e pede o campo; a automação registra falha. |
+| RF-KOM-014 | 2 | Obrigatoriedade por etapa (tarefa separada) | F02 / L11 | campo personalizado com Proposta em `required_statuses` | mudança sem valor pelo quadro, API ou automação | banco rejeita a mudança, quadro solicita o campo e automação registra falha. Não exigir em etapas fora da lista. |
 | RF-KOM-015 | 2 | Empresas | S07 S08 / L14 | uma empresa com dois contatos | o agente abre a empresa | vê dados, contatos, negócios e histórico; excluir a empresa não exclui contatos. |
 | RF-KOM-016 | 2 | Vários contatos por negócio | modelo / L15 | um negócio com contato principal | o agente liga um segundo contato | o negócio lista os dois, um principal; `deals.contact_id` continua sendo o principal para compatibilidade. |
 | RF-KOM-017 | 2 | Ficha unificada | S05 / L12 | um negócio com conversa, notas, tarefas e mudanças de etapa | o agente abre o cartão | campos à esquerda; à direita um feed em ordem de tempo e a caixa de mensagem da conversa ligada, com envio e janela de 24 h. |
@@ -91,13 +101,16 @@ Fechar as 18 lacunas para que o ciclo do recon funcione como no original: mensag
 
 ## Integração e invariantes
 
-- **Entrada (F01).** `pipeline_stages` ganha `kind` (`normal` ou `incoming`); um `incoming` por funil, sempre na posição 0, criado na migração para funis existentes. A configuração do canal (WhatsApp, Instagram, chat do site) guarda o funil de entrada; nulo usa o primeiro funil da conta. A criação acontece na mesma transação que resolve contato e conversa, trancada por conta + contato, reutilizando o único negócio aberto do contato. Formulário de Marketing continua com a regra própria (RF-MKT-009).
+- **Entrada (F01).** Uma etapa de sistema `incoming` na posição zero de cada funil existente ou novo. WhatsApp, Instagram e chat do site usam o funil configurado ou o primeiro da conta. Desativar suspende novas entradas sem apagar as pendentes. Marketing mantém RF-MKT-009.
+- **Primeira mensagem.** Resolver contato, conversa e negócio na mesma transação, com bloqueio por conta e contato. Separar repetição do mesmo evento, continuação do chat e nova análise elegível (inclusive após recusa). Se houver negócio aberto, exibir `duplicate` e a referência única ou a seleção manual no chat.
+- **Decisão única.** Validar conta, permissão e estado no servidor e no banco. Ao vincular, preservar etapa, responsável, valor e conversas do destino. Remover somente o negócio provisório criado para esta entrada, se houver. Recusar uma duplicata jamais exclui o negócio referenciado. Impedir que o arraste contorne a decisão.
+- **Visibilidade.** Apenas cadastros novos da Entrada ficam pendentes até aceitar ou vincular. Aplicar a mesma regra a empresas novas quando RF-KOM-015 estiver disponível, sem antecipar o cadastro de empresas.
 - **Ações novas.** Somar a `AutomationStepType`: `create_task`, `move_deal_stage`, `assign_deal`, `start_flow`, `send_email`. Validar em `validate.ts`, executar em `engine.ts`, editar no construtor existente. O contexto carrega `deal_id` quando o gatilho é `deal_stage_entered`; sem negócio, a ação falha com log, sem efeito. `move_deal_stage` passa pela mesma trava de RF-KOM-014. Bloquear ciclo: um gatilho não reentra na mesma etapa pela própria ação dentro da mesma cadeia.
 - **Robô.** Expor em `src/lib/flows` uma função pública para iniciar fluxo manual para um contato, reaproveitando `startNewRun` e as regras de concorrência da 052/058.
-- **Rodízio.** Tabela de cursor por conta e escopo, avançada com `FOR UPDATE`; elegíveis são membros `agent` ou acima, ativos. Substitui o comportamento atual de `round_robin` sem mudar o formato do passo.
+- **Rodízio (RF-KOM-008, separado).** Bloco do Salesbot com cursor persistente por conta, fluxo e bloco. Atualização atômica, reinício após 30 dias sem uso ou inclusão ou remoção de opção. Na distribuição a vendedores, considerar apenas membros ativos com papel agent ou superior e manter conversa e negócio alinhados.
 - **IA.** O agente ganha ferramentas estruturadas (não texto livre): `set_field`, `move_stage`, `create_task`, limitadas à lista configurada pelo admin. Cada chamada passa pelos mesmos serviços das ações de automação, com autor "IA" no feed. Falha de validação não interrompe a resposta ao cliente. O marcador de passagem atual continua funcionando.
 - **Campos.** `custom_fields` ganha `scope` (`contact` ou `deal`), tipos `text`, `number`, `select`, `date`, `currency` e `field_options` validado por tipo. Valores do negócio em tabela própria. Validação num serviço único usado por ficha, API v1, importação, automação e IA.
-- **Obrigatório por etapa.** Lista de campos obrigatórios por etapa; trigger `BEFORE UPDATE OF stage_id` em `deals` recusa com código próprio, traduzido no kanban.
+- **Obrigatório por etapa (RF-KOM-014, separado).** Cada campo personalizado declara em `required_statuses` os pares de funil e etapa. Validar no banco a etapa de destino para interface, API e automações.
 - **Feed.** Projeção somente leitura que une mensagens da conversa ligada, notas, tarefas, eventos de etapa (072) e mudanças de responsável, paginada por cursor de tempo.
 - **Contatos e empresas.** `companies` por conta; `contacts.company_id` opcional (o texto `company` antigo é migrado para empresas por nome normalizado e mantido até a fase seguinte). `deal_contacts` n-n com um principal, sincronizado com `deals.contact_id`.
 - **Relatórios e metas.** Agregações no servidor por período no fuso da conta, sem dados de outra conta; metas por vendedor e mês.
@@ -112,7 +125,10 @@ Modelo SQL de referência, sem migration executável. Toda tabela nova segue o f
 alter table pipeline_stages add column kind text not null default 'normal'
   check (kind in ('normal','incoming'));
 create unique index on pipeline_stages(pipeline_id) where kind = 'incoming';
-alter table pipeline_stages add column required_field_ids uuid[] not null default '{}';
+-- RF-KOM-001/002: ativação por funil, visibilidade pendente por contato e decisão por chat.
+-- Registrar a recusa e a primeira mensagem elegível do ciclo seguinte, além do evento que criou o negócio.
+-- Guardar separadamente origem, negócio provisório, marca duplicate e referência ao destino na mesma conta.
+-- RF-KOM-014 (separado): custom_fields.required_statuses contém pares de funil e etapa.
 alter table custom_fields add column scope text not null default 'contact'
   check (scope in ('contact','deal'));
 -- field_type passa a ter check em ('text','number','select','date','currency')
@@ -128,8 +144,7 @@ deal_contacts(deal_id uuid not null, contact_id uuid not null, is_primary bool n
   unique(account_id, deal_id, contact_id))  -- um principal por negócio
 deal_custom_values(deal_id uuid not null, field_id uuid not null, value jsonb not null,
   unique(account_id, deal_id, field_id))
-assignment_cursors(scope text not null check (scope in ('conversation','deal')),
-  last_user_id uuid, unique(account_id, scope))
+-- RF-KOM-008 (separado): cursor por conta, fluxo e bloco, com último uso e versão das opções.
 task_types(name text not null, is_system bool not null)   -- Ligação, Reunião, Follow-up
 ai_agent_actions(allowed_field_ids uuid[], stage_rules jsonb, handoff_task jsonb)  -- 1 por conta
 automation_effects(effect_key text not null, unique(account_id, effect_key))  -- idempotência
@@ -148,14 +163,16 @@ Route Handlers, sessão por `getCurrentAccount` e `requireRole`, erros por `toEr
 
 | Fase | Método e caminho | Papel | Entrada → saída |
 |---|---|---|---|
-| 1 | POST /api/deals/[id]/incoming | agent | aceitar ou recusar → negócio ou 204 |
+| 1 | POST /api/deals/[id]/incoming | agent | aceitar ou recusar negócio provisório → negócio ou 204 |
+| 1 | POST /api/conversations/[id]/incoming | agent | vincular chat com ID do destino e confirmação explícita se os contatos diferirem ou recusar duplicata sem negócio provisório → negócio ou 204 |
+| 1 | PATCH /api/pipelines/[id]/incoming | admin | ativar ou desativar Entrada → estado do funil |
 | 1 | PUT /api/ai/agent-actions | admin | campos, regras de etapa, tarefa de passagem → configuração |
 | 1 | POST /api/automations/[id]/apply-existing | admin | confirmação → quantidade enfileirada |
 | 2 | GET /api/deals | viewer | filtros, cursor → página da lista |
 | 2 | POST /api/deals/bulk | agent | IDs, ação → resultado por linha |
 | 2 | GET /api/deals/[id]/feed | viewer | cursor → itens do feed |
 | 2 | POST/PATCH /api/companies, /api/deals/[id]/contacts | agent | dados → objeto |
-| 2 | PUT /api/pipelines/stages/[id]/required-fields | admin | IDs de campo → etapa |
+| 2 | PUT /api/custom-fields/[id]/required-statuses | admin | pares de funil e etapa → campo atualizado (RF-KOM-014, separado) |
 | 3 | GET /api/reports/sales | viewer | período, funil → por vendedor e por motivo |
 | 3 | PUT /api/goals | admin | vendedor, mês, valor → meta |
 | 3 | GET /b/[slug], POST /api/public/bookings/[slug] | visitante | horário, nome, telefone → 201 ou 409 |
@@ -169,6 +186,14 @@ A API pública v1 ganha os campos de negócio e as novas validações nos endpoi
 Cada fase é um PR (ou uma sequência curta) e só começa depois do merge da anterior. Bloquear avanço com vazamento entre contas, regressão da v2 ou RF sem teste.
 
 ### Fase 1 — ciclo principal (P1): RF-KOM-001 a 011
+
+**Tarefa atual: somente RF-KOM-001 e RF-KOM-002 e seus subitens.** O restante da fase segue em tarefas próprias. RF-KOM-008 e RF-KOM-014 ficam fora desta entrega.
+
+- Testar mensagens simultâneas, reentrega, novo chat duplicado, vínculo manual, recusa sem perda de histórico, decisões concorrentes e visibilidade antes e depois de cada ação. Verificar isolamento por conta e permissões via SQL e HTTP.
+- Testar ativação, desativação e reativação sem perda de cartões, proteção da etapa em funis novos e existentes e ausência de regressão no Marketing.
+- Testar RF-KOM-001b a 001e e RF-KOM-002d a 002e, incluindo retorno concorrente após recusa, vínculo com e sem confirmação e `create_deal` com e sem criação automática prévia no mesmo evento.
+
+**Plano completo da fase:**
 
 - Migração de `kind` e funil de entrada, ações novas de automação, início de robô, rodízio real, ações da IA.
 - Unidade: validação das cinco ações, cálculo de prazo, cursor de rodízio, ferramentas da IA. Integração: duas mensagens simultâneas do mesmo número, dois crons drenando o mesmo evento, gatilho que move para a própria etapa, membro removido, fluxo inativo, IA com campo proibido. E2E: mensagem nova → Entrada → aceitar → gatilho cria tarefa e inicia robô → IA preenche, move e passa para humano com tarefa.
@@ -195,7 +220,12 @@ Em cada fase, usuário admin da conta A e da conta B: B tenta listar, ler, criar
 | Tema | Decisão (fiel ao original) |
 |---|---|
 | Recusar na Entrada | Exclui o negócio e mantém contato e conversa, como o Kommo (decidido pela regra de réplica fiel). |
-| Funil de entrada | Por canal; sem escolha, o primeiro funil da conta. |
+| Funil de entrada | Usar o configurado ou o primeiro da conta. Se não houver funil, inicializar o padrão. |
+| Entrada desativada | Encaminhar novos negócios à primeira etapa normal, com contato visível. |
+| Vários negócios abertos | Apresentar os candidatos para seleção manual. |
+| Retorno após recusa | Só a primeira mensagem elegível após cada recusa permite nova análise. |
+| Contatos distintos | Exigir confirmação explícita e preservar ambas as identidades. |
+| Precedência de criação | A criação automática tem precedência. Ignorar `create_deal` se ela já criou o negócio para o mesmo evento. |
 | Ação de e-mail | Entra na spec, mas fica desligada até o Marketing liberar o envio. |
 | Ordem | Fase 1 primeiro, por ser o ciclo de vender pelo WhatsApp. |
 
