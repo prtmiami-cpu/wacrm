@@ -1,8 +1,6 @@
 # Prompt para o Codex — implementar a Fase 2 do Marketing
 
-> Usar somente depois que o Rogerio aprovar por escrito `docs/marketing/fase-2.md`
-> e escolher o transporte da seção 2. Se ele escolher a opção B, ajustar as
-> seções 4 e 7.2 da spec primeiro, em PR próprio, e só então usar este prompt.
+> Spec aprovada em 20/12/2026 com o transporte da opção A (Campanhas da Brevo em lotes).
 
 ---
 

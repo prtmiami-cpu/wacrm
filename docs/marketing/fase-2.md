@@ -1,8 +1,9 @@
 # Marketing — Fase 2: públicos e campanhas de e-mail (SDD)
 
-**Estado: PROPOSTA, aguardando aprovação escrita do responsável pelo produto.**
-Nenhum código, migration ou configuração desta fase pode ser escrito antes
-dessa aprovação. Mudança de escopo muda este documento primeiro.
+**Estado: APROVADA pelo responsável pelo produto em 20/12/2026.**
+Transporte escolhido: **opção A** (API de Campanhas da Brevo, em lotes, atrás de
+`CampaignTransport`), a recomendação da seção 2. Mudança de escopo muda este
+documento primeiro.
 
 Escopo: RF-MKT-013 a RF-MKT-023 e RNF-MKT-001, 002, 004 a 010 de
 [spec.md](spec.md), aplicados sobre a [Fase 1](fase-1.md) já em `main`
@@ -246,7 +247,7 @@ WhatsApp em campanha.
 
 ## 12. Pendências para aprovação
 
-1. Escolher o transporte (seção 2). Recomendação: opção A.
+1. ~~Escolher o transporte (seção 2).~~ Decidido: opção A.
 2. Confirmar conta Brevo própria por empresa cliente (plano Marketing da Brevo
    compatível com o volume). Sem ela, campanhas ficam bloqueadas.
 3. Validação jurídica do texto sobre a Brevo como suboperadora.
