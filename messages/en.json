@@ -363,6 +363,27 @@
         "form": "Form"
       }
     },
+    "incomingLink": {
+      "viaChat": "Deals linked through chats",
+      "own": "Contact’s own deals",
+      "original": "Original conversation",
+      "recent": "Most recent conversation with this contact",
+      "removed": "Linked deal deleted",
+      "readError": "Could not load links.",
+      "unavailable": "Deal unavailable.",
+      "open": "Link to an existing deal",
+      "description": "Choose an open deal. Linking keeps all conversations and removes only this intake’s provisional card, if present.",
+      "search": "Search deals, contacts or deal IDs",
+      "empty": "No eligible deals found.",
+      "pending": "Pending selection",
+      "previous": "Previous",
+      "next": "Next",
+      "confirm": "I confirm linking the chat of {source} to the deal of {destination}. The contacts will remain separate.",
+      "submit": "Link conversation",
+      "linked": "Conversation linked",
+      "failed": "Link failed. Close and reopen to retry.",
+      "conflict": "Details changed. Reopen and check the deal."
+    },
     "incomingSelection": {
       "pending": "Pending selection",
       "choose": "Choose a deal",

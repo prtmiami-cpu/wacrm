@@ -13,7 +13,7 @@ for _ in {1..60}; do
   sleep 1
 done
 { echo 'set client_min_messages=warning;'; cat supabase/ci/incoming-fixture.sql
-  for migration in supabase/migrations/0[0-8][0-9]_*.sql supabase/migrations/09[01234]_*.sql; do cat "$migration"; echo; done
+  for migration in supabase/migrations/0[0-8][0-9]_*.sql supabase/migrations/09[012345]_*.sql; do cat "$migration"; echo; done
 } | query >/dev/null
 
 user_id=$(query -c "insert into auth.users(email) values('inbound@example.invalid') returning id")
@@ -142,5 +142,46 @@ wait "$first"
 test "$(pick 1 0)" = 1
 test "$(query -c "select count(*) from incoming_selections where analysis_id='$analysis'")" = 1
 echo "RF-KOM-001c-T09: uma escolha persistida, conflito para a outra, repetição idempotente"
+# RF-KOM-002b-T07 e RF-KOM-002e-T05. Dois destinos concorrentes, com
+# confirmação, sem alterar a seleção da 094. O primeiro vínculo é repetível.
+source_id=$(query -c "select id from contacts where account_id='$account' and name='Test4'")
+chat_id=$(query -c "select conversation_id from incoming_analyses where id='$analysis'")
+destination_id=$(query -c "select id from contacts where account_id='$account' and name='Test3'")
+target=$(query -c "select id from deals where account_id='$account' and contact_id='$destination_id'")
+alternative=$(query -c "insert into deals(account_id,user_id,contact_id,pipeline_id,stage_id,title)
+  select account_id,user_id,contact_id,pipeline_id,stage_id,'Alternativa' from deals where id='$target' returning id")
+link_chat() {
+  query -c "begin; set role authenticated; set request.jwt.claim.sub='$user_id';
+    select link_incoming('$account','$chat_id','$analysis','$1',$2,'$source_id','$destination_id',true)->>'status';
+    select pg_sleep($3); commit;"
+}
+wait_link() {
+  for _ in {1..40}; do
+    if [ "$(query -c "select count(*) from pg_stat_activity where wait_event='PgSleep' and query like '%$analysis%'")" = 1 ]; then return; fi
+    sleep 0.05
+  done
+  return 1
+}
+(test "$(link_chat "$target" 1 3)" = 200) & first=$!
+wait_link
+test "$(link_chat "$alternative" 1 0)" = 409
+wait "$first"
+test "$(link_chat "$target" 1 0)" = 200
+test "$(query -c "select count(*) from incoming_analyses where id='$analysis' and linked_deal_id='$target'
+  and distinct_confirmed and released_contact_id='$source_id' and destination_contact_id='$destination_id'
+  and selection_version=1")" = 1
+echo "RF-KOM-002b-T07 / RF-KOM-002e-T05 link=200 outro=409 repetição=200"
+
+# RF-KOM-002b-T08. Um vínculo disputa o provisório com a recusa.
+source_id=$(query -c "select id from contacts where phone='999' and account_id='$account'")
+chat_id=$(query -c "select id from conversations where contact_id='$source_id' and account_id='$account'")
+analysis=$(query -c "select id from incoming_analyses where conversation_id='$chat_id'")
+old=$(query -c "select provisional_deal_id from incoming_analyses where id='$analysis'")
+(test "$(link_chat "$target" 0 3)" = 200) & first=$!
+wait_link
+test "$(decide "$old" reject 0)" = 409
+wait "$first"
+test "$(query -c "select action from incoming_decisions where account_id='$account' and deal_id='$old'")" = link
+echo "RF-KOM-002b-T08 link=200 reject=409"
 query < supabase/ci/verify-schema.sql
 query < supabase/ci/tenant-write-checks.sql

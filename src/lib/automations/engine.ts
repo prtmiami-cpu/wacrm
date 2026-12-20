@@ -986,6 +986,20 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
           .maybeSingle()
         if (error) throw error
         if (data) return 'deal already created by inbound message'
+
+        // RF-KOM-002b/002e. O vínculo remove o provisório. Verificar depois da
+        // leitura de deals para cobrir também o commit concorrente da remoção.
+        const { data: resolved, error: historyError } = await db
+          .from('incoming_analyses')
+          .select('linked_at,removed_provisional_id')
+          .eq('account_id', args.automation.account_id)
+          .eq('origin_message_id', args.context.inbound_message_id)
+          .eq('released_contact_id', args.contactId)
+          .maybeSingle()
+        if (historyError) throw historyError
+        if (resolved?.linked_at && resolved.removed_provisional_id) {
+          return 'deal already resolved by incoming link'
+        }
       }
       const cfg = step.step_config as CreateDealStepConfig
       if (!cfg.pipeline_id || !cfg.stage_id) throw new Error(tErr('needsPipelineStage'))

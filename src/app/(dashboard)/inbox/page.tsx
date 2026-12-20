@@ -9,6 +9,7 @@ import {
   normalizeConversation,
 } from "@/lib/inbox/conversations";
 import type { Conversation, Message, Contact, ConversationStatus } from "@/types";
+import { useAuth } from "@/hooks/use-auth";
 import { useRealtime } from "@/hooks/use-realtime";
 import { ConversationList } from "@/components/inbox/conversation-list";
 import { parseInboxFilter } from "@/lib/inbox/inbox-filters";
@@ -54,6 +55,7 @@ function InboxPageInner() {
    * dashboard's recent-conversations list so the right thread opens
    * automatically instead of showing the empty center panel.
    */
+  const { accountId: currentAccount } = useAuth();
   const deepLinkConvId = searchParams.get("c");
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -422,6 +424,22 @@ function InboxPageInner() {
     setResyncToken((n) => n + 1);
   }, []);
 
+  // Um chat vinculado antigo pode estar fora da página retornada pela lista.
+  useEffect(() => {
+    if (!currentAccount || !deepLinkConvId || autoSelectedForDeepLinkRef.current === deepLinkConvId) return;
+    let cancelled = false;
+    void createClient().from("conversations").select(CONVERSATION_SELECT)
+      .eq("account_id", currentAccount).eq("id", deepLinkConvId).maybeSingle().then(({data}) => {
+        if (cancelled || !data || autoSelectedForDeepLinkRef.current === deepLinkConvId) return;
+        autoSelectedForDeepLinkRef.current = deepLinkConvId;
+        const conv = normalizeConversation(data);
+        setActiveConversation(conv);
+        setActiveContact(conv.contact ?? null);
+        setMessages([]);
+      });
+    return () => { cancelled = true; };
+  }, [currentAccount, deepLinkConvId]);
+
   const handleConversationsLoaded = useCallback(
     (loaded: Conversation[]) => {
       setConversations(loaded);
@@ -435,7 +453,6 @@ function InboxPageInner() {
         autoSelectedForDeepLinkRef.current !== deepLinkConvId &&
         loaded.length > 0
       ) {
-        autoSelectedForDeepLinkRef.current = deepLinkConvId;
         // If the deep-linked conversation is already the active one
         // (e.g. because the user clicked it in the list and we
         // router.replace()'d the URL, which made the ConversationList
@@ -448,6 +465,7 @@ function InboxPageInner() {
         if (activeConversation?.id === deepLinkConvId) return;
         const match = loaded.find((c) => c.id === deepLinkConvId);
         if (match) {
+          autoSelectedForDeepLinkRef.current = deepLinkConvId;
           setActiveConversation(match);
           setActiveContact(match.contact ?? null);
           setMessages([]);

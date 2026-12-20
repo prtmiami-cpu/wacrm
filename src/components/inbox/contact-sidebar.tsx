@@ -6,6 +6,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { canSendMessages } from "@/lib/auth/roles";
 import { cn } from "@/lib/utils";
 import type { Contact, Conversation, Deal, ContactNote, Tag } from "@/types";
+import { LinkedDeals } from "./linked-deals";
 import { ConversationSummary } from "./conversation-summary";
 import {
   Phone,
@@ -44,6 +45,7 @@ interface ContactSidebarProps {
 }
 
 export function ContactSidebar({ contact, conversation }: ContactSidebarProps) {
+  const tLink = useTranslations("Inbox.incomingLink");
   const tSidebar = useTranslations("Inbox.sidebar");
   const dateLocale = getDateLocale(useLocale());
   const tThread = useTranslations("Inbox.messageThread");
@@ -102,6 +104,8 @@ export function ContactSidebar({ contact, conversation }: ContactSidebarProps) {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchContactData();
+    window.addEventListener("incoming-linked", fetchContactData);
+    return () => window.removeEventListener("incoming-linked", fetchContactData);
   }, [fetchContactData]);
 
   const handleToggleTag = useCallback(async (tagId: string) => {
@@ -321,11 +325,14 @@ export function ContactSidebar({ contact, conversation }: ContactSidebarProps) {
           {/* Divider */}
           <div className="my-4 border-t border-border" />
 
+          {accountId && conversation && (
+            <LinkedDeals key={accountId+conversation.id} account={accountId} scope="conversation_id" id={conversation.id} />
+          )}
           {/* Active Deals */}
           <div>
             <div className="flex items-center gap-2 px-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
               <DollarSign className="h-3 w-3" />
-              {tSidebar("deals")}
+              {tLink("own")}
             </div>
             <div className="mt-2 space-y-2">
               {deals.length === 0 ? (

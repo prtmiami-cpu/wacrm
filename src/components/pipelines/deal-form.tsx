@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
+import { incomingLinks, chatUrl, type CommercialLink } from "@/lib/deals/incoming-links";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { CURRENCIES } from "@/lib/currency";
@@ -12,7 +13,6 @@ import {
 } from "@/lib/contacts/contact-picker";
 import type {
   Contact,
-  Conversation,
   Deal,
   DealStatus,
   PipelineStage,
@@ -78,8 +78,14 @@ export function DealForm({
   const [pickedContact, setPickedContact] = useState<Contact | null>(null);
   const contactSearchSeq = useRef(0);
   const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [linkedConversation, setLinkedConversation] =
-    useState<Conversation | null>(null);
+  const tLink = useTranslations("Inbox.incomingLink");
+  const [threads, setThreads] = useState<{
+    key: string; links: CommercialLink[]; recent?: string; failed?: boolean
+  } | null>(null);
+  const dealId = deal?.id;
+  const original = deal?.conversation_id;
+  const threadKey = [accountId, dealId, original, contactId].join("/");
+  const visibleThreads = threads?.key === threadKey ? threads : null;
 
   const [saving, setSaving] = useState(false);
   const [statusAction, setStatusAction] = useState<DealStatus | null>(null);
@@ -165,31 +171,27 @@ export function DealForm({
       (pickedContact?.id === contactId ? pickedContact : null),
   );
 
-  // Fetch linked conversation for the selected contact (newest open one).
-  // Clearing on no-selection is sync with prop state; the populated
-  // case runs setLinkedConversation inside the async fetch callback.
+  // Vínculos explícitos têm precedência. A conversa mais recente do
+  // contato é apenas um atalho quando não há associação com o negócio.
   useEffect(() => {
-    if (!open || !contactId) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setLinkedConversation(null);
-      return;
-    }
+    if (!open || !accountId) return;
     let cancelled = false;
     (async () => {
-      const { data } = await supabase
-        .from("conversations")
-        .select("*")
-        .eq("contact_id", contactId)
-        .order("last_message_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (cancelled) return;
-      setLinkedConversation((data as Conversation | null) ?? null);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [open, contactId, supabase]);
+      const links = dealId ? await incomingLinks(supabase, accountId, "target_deal_id", dealId) : [];
+      let recent: string | undefined;
+      if (!original && !links.length && contactId) {
+        const { data, error } = await supabase.from("conversations").select("id")
+          .eq("account_id", accountId).eq("contact_id", contactId)
+          .order("last_message_at", { ascending: false }).limit(1).maybeSingle();
+        if (error) throw error;
+        recent = data?.id;
+      }
+      if (!cancelled) setThreads({ key: threadKey, links, recent });
+    })().catch(() => {
+      if (!cancelled) setThreads({ key: threadKey, links: [], failed: true });
+    });
+    return () => { cancelled = true; };
+  }, [open, accountId, dealId, contactId, original, supabase, threadKey]);
 
   async function handleSave() {
     if (!title.trim() || !contactId || !stageId) {
@@ -335,15 +337,20 @@ export function DealForm({
                 ))}
               </select>
 
-              {linkedConversation && (
-                <Link
-                  href="/inbox"
-                  className="mt-1 inline-flex items-center gap-1.5 self-start rounded-md bg-primary/10 px-2 py-1 text-xs text-primary hover:bg-primary/20"
-                >
-                  <MessageSquare className="h-3 w-3" />
-                  {t("linkToConversation")}
-                </Link>
-              )}
+              <div className="space-y-1 text-xs text-primary">
+                {original && <Link className="block underline" href={chatUrl(original)}>
+                  {tLink("original")} · #{original.slice(-8)}
+                </Link>}
+                {visibleThreads?.failed && <p role="alert">{tLink("readError")}</p>}
+                {visibleThreads?.links.filter(row => row.conversation_id !== original).map(row => (
+                  <Link className="block break-words underline" key={row.conversation_id} href={chatUrl(row.conversation_id)}>
+                    {tLink("linked")} · {row.chat.contact?.name} · {row.chat.channel} #{row.conversation_id.slice(-8)}
+                  </Link>
+                ))}
+                {visibleThreads?.recent && <Link href={chatUrl(visibleThreads.recent)} className="inline-flex items-center gap-1.5 underline">
+                  <MessageSquare className="h-3 w-3" />{tLink("recent")}
+                </Link>}
+              </div>
             </div>
 
             <div className="grid grid-cols-[1fr_110px] gap-3">

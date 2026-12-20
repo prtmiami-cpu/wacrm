@@ -4,6 +4,7 @@ import { vector } from '@electric-sql/pglite-pgvector'
 import { readFileSync, readdirSync } from 'node:fs'
 import { afterAll, beforeAll, expect, test, vi } from 'vitest'
 
+import { POST as linkPost } from '@/app/api/conversations/[id]/incoming/route'
 import { PATCH } from '@/app/api/pipelines/[id]/incoming/route'
 import { POST } from '@/app/api/deals/[id]/incoming/route'
 import { createClient } from '@/lib/supabase/server'
@@ -32,6 +33,7 @@ beforeAll(async () => {
   await db.exec(readFileSync(dir + '092_incoming_analysis.sql', 'utf8'))
   await db.exec(readFileSync(dir + '093_incoming_rejection_history.sql', 'utf8'))
   await db.exec(readFileSync(dir + '094_incoming_candidates.sql', 'utf8'))
+  await db.exec(readFileSync(dir + '095_incoming_link.sql', 'utf8'))
 }, 90000)
 afterAll(async () => {
   await db.close()
@@ -274,21 +276,34 @@ async function sessionFor({ a, u }: Owner) {
       }),
     }),
     rpc: async (fn: string, args: Record<string, string>) => {
-      expect(['decide_incoming', 'set_incoming_enabled']).toContain(fn)
+      expect(['decide_incoming', 'set_incoming_enabled', 'link_incoming']).toContain(fn)
       await db.exec(`set request.jwt.claim.sub='${u}'; set role authenticated`)
       try {
         const { rows } =
-          fn === 'set_incoming_enabled'
-            ? await db.query<{ result: unknown }>('select set_incoming_enabled($1,$2,$3) as result', [
-                args.p_account,
-                args.p_pipeline,
-                args.p_enabled,
-              ])
-            : await db.query<{ result: unknown }>('select decide_incoming($1,$2,$3) as result', [
-                args.p_account,
-                args.p_deal,
-                args.p_action,
-              ])
+          fn === 'link_incoming'
+            ? await db.query<{ result: unknown }>(
+                'select link_incoming($1,$2,$3,$4,$5,$6,$7,$8) as result',
+                [
+                  args.p_account,
+                  args.p_chat,
+                  args.p_analysis,
+                  args.p_deal,
+                  args.p_version,
+                  args.p_source,
+                  args.p_destination,
+                  args.p_confirm,
+                ]
+              )
+            : fn === 'set_incoming_enabled'
+              ? await db.query<{ result: unknown }>(
+                  'select set_incoming_enabled($1,$2,$3) as result',
+                  [args.p_account, args.p_pipeline, args.p_enabled]
+                )
+              : await db.query<{ result: unknown }>('select decide_incoming($1,$2,$3) as result', [
+                  args.p_account,
+                  args.p_deal,
+                  args.p_action,
+                ])
         return { data: rows[0].result }
       } catch (error) {
         return { error }
@@ -1123,4 +1138,237 @@ test('RF-KOM-001c-T08 destino único excluído não vira análise múltipla', as
     expect(await choices(a)).toBeNull()
     await expect(choose(a, o.deal)).rejects.toMatchObject({ code: 'PT409' })
   })
+})
+
+// RF-KOM-002b/002e. O destino tem conversa própria e pode estar em outro funil.
+async function linkCase(provisional: boolean, distinct: boolean) {
+  const o = await configured()
+  const source = await chat(o)
+  if (provisional) await source.send('first')
+  const old = await value(
+    `select (select provisional_deal_id from incoming_analyses where conversation_id='${source.v}')`
+  )
+  const other = await chat(o)
+  const destination = distinct ? other.c : source.c
+  const funnel = await pipeline(o.a, o.u)
+  const stage = await value(`insert into pipeline_stages(pipeline_id,name,position)
+    values ('${funnel}','Proposta',1) returning id`)
+  const add = () =>
+    value(`insert into deals(account_id,user_id,pipeline_id,stage_id,contact_id,
+    conversation_id,title,value,assigned_to)
+    select '${o.a}','${o.u}','${funnel}','${stage}','${destination}','${other.v}','Venda',178,id
+    from profiles where user_id='${o.u}' returning id`)
+  const dealId = await add()
+  if (!provisional) {
+    if (distinct)
+      await db.exec(`insert into deals(account_id,user_id,pipeline_id,stage_id,contact_id,title)
+      values ('${o.a}','${o.u}','${funnel}','${stage}','${source.c}','Detectado')`)
+    await source.send('first')
+  }
+  const analysisId = await value(
+    `select id from incoming_analyses where conversation_id='${source.v}'`
+  )
+  const body = {
+    action: 'link',
+    analysisId,
+    dealId,
+    sourceContactId: source.c,
+    destinationContactId: destination,
+    version: 0,
+  }
+  const post = async (fields: Record<string, unknown> = {}, owner: Owner = o) => {
+    await sessionFor(owner)
+    return linkPost(
+      new Request('http://localhost/api/conversations/' + source.v + '/incoming', {
+        method: 'POST',
+        body: JSON.stringify({ ...body, ...fields }),
+      }),
+      { params: Promise.resolve({ id: source.v }) }
+    )
+  }
+  const snapshot = async (all = false) => {
+    const tables = [
+      'contacts',
+      'conversations',
+      'messages',
+      'deals',
+      'incoming_analyses',
+      'incoming_decisions',
+      'incoming_selections',
+    ]
+    const result = []
+    for (const table of tables) {
+      const filter = !all && table === 'deals' && old ? `where id<>'${old}'` : ''
+      result.push(
+        await value(
+          `select jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text) from ${table} t ${filter}`
+        )
+      )
+      if (!all && table === 'deals') break
+    }
+    return result
+  }
+  return { ...o, ...body, source, old, post, snapshot, add }
+}
+
+async function verifyLink(provisional: boolean, distinct: boolean) {
+  const o = await linkCase(provisional, distinct)
+  const before = await o.snapshot()
+  await asUser(o.u, async () => {
+    const options = await value(`select incoming_link_options('${o.analysisId}','',0)`)
+    expect(options).toMatchObject({
+      source: o.source.c,
+      options: expect.arrayContaining([expect.objectContaining({ id: o.dealId })]),
+    })
+  })
+  const res = await o.post({ confirmDistinct: distinct })
+  expect(res.status).toBe(200)
+  expect(await res.json()).toMatchObject({ id: o.dealId, contact_id: o.destinationContactId })
+  expect(await o.snapshot()).toEqual(before)
+  const saved = await value(
+    `select to_jsonb(i) from incoming_analyses i where id='${o.analysisId}'`
+  )
+  expect(saved).toMatchObject({
+    linked_deal_id: o.dealId,
+    target_deal_id: o.dealId,
+    linked_by: o.u,
+    linked_at: expect.any(String),
+    distinct_confirmed: distinct,
+    removed_provisional_id: o.old,
+    provisional_deal_id: null,
+    released_contact_id: o.source.c,
+    destination_contact_id: o.destinationContactId,
+  })
+  if (provisional) {
+    expect(await value(`select count(*) from deals where id='${o.old}'`)).toBe(0)
+    expect((await decide(o, o.old, 'reject')).status).toBe(409)
+  }
+  const after = await o.snapshot(true)
+  expect((await o.post({ confirmDistinct: distinct })).status).toBe(200)
+  expect(await o.snapshot(true)).toEqual(after)
+}
+
+test('RF-KOM-002b-T01 mesmo contato com provisório, outro funil e repetição', () =>
+  verifyLink(true, false))
+test('RF-KOM-002b-T02 mesmo contato sem provisório, preserva conversa anterior', () =>
+  verifyLink(false, false))
+test('RF-KOM-002e-T01 contatos distintos com provisório e confirmação', () =>
+  verifyLink(true, true))
+test('RF-KOM-002e-T02 contatos distintos sem provisório e com confirmação', () =>
+  verifyLink(false, true))
+
+test('RF-KOM-002e-T03 sem confirmação explícita nenhuma gravação é feita', async () => {
+  for (const provisional of [true, false]) {
+    const o = await linkCase(provisional, true)
+    const before = await o.snapshot(true)
+    expect((await o.post()).status).toBe(409)
+    expect((await o.post({ confirmDistinct: false })).status).toBe(409)
+    expect((await o.post({ confirmDistinct: 'true' })).status).toBe(422)
+    expect(await o.snapshot(true)).toEqual(before)
+  }
+})
+test('RF-KOM-002e-T04 mudança de identidade invalida confirmação anterior', async () => {
+  const o = await linkCase(true, true)
+  const other = await chat(o)
+  await db.exec(`update deals set contact_id='${other.c}' where id='${o.dealId}'`)
+  const before = await o.snapshot(true)
+  expect((await o.post({ confirmDistinct: true })).status).toBe(409)
+  expect(await o.snapshot(true)).toEqual(before)
+})
+test('RF-KOM-002b-T03 D1 revalida Entrada, ganho, perda, exclusão e aceite', async () => {
+  const o = await linkCase(true, false)
+  expect((await o.post({ dealId: o.old })).status).toBe(409)
+  for (const status of ['won', 'lost']) {
+    await db.exec(`update deals set status='${status}' where id='${o.dealId}'`)
+    expect((await o.post()).status).toBe(409)
+  }
+  await db.exec(`delete from deals where id='${o.dealId}'`)
+  expect((await o.post()).status).toBe(409)
+  const dealId = await o.add()
+  expect((await decide(o, o.old, 'accept')).status).toBe(200)
+  expect((await o.post({ dealId })).status).toBe(409)
+})
+test('RF-KOM-002b-T04 isolamento SQL e HTTP, viewer e conta sem escrita', async () => {
+  const o = await linkCase(true, false),
+    b = await linkCase(false, true)
+  expect((await o.post({}, b)).status).toBe(404)
+  expect(
+    (
+      await o.post({
+        dealId: b.dealId,
+        destinationContactId: b.destinationContactId,
+        confirmDistinct: true,
+      })
+    ).status
+  ).toBe(409)
+  await asUser(b.u, async () => {
+    expect(await value(`select incoming_link_options('${o.analysisId}','',0)`)).toBeNull()
+    await expect(
+      value(
+        `select link_incoming('${o.a}','${o.source.v}','${o.analysisId}','${o.dealId}',0,'${o.source.c}','${o.source.c}',true)`
+      )
+    ).rejects.toMatchObject({ code: '42501' })
+  })
+  await db.exec(
+    `update accounts set plan_status='trialing',trial_ends_at=now()-interval '1 day' where id='${o.a}'`
+  )
+  expect((await o.post()).status).toBe(403)
+  await db.exec(`update profiles set account_role='viewer' where user_id='${b.u}'`)
+  expect((await b.post({ confirmDistinct: true })).status).toBe(403)
+})
+test('RF-KOM-002b-T05 é atômico até após excluir o provisório, admite nova tentativa', async () => {
+  const o = await linkCase(true, false)
+  const before = await o.snapshot(true)
+  await db.exec(
+    `alter table incoming_analyses add constraint fail_link check(linked_deal_id<>'${o.dealId}')`
+  )
+  try {
+    expect((await o.post()).status).toBe(500)
+    expect(await o.snapshot(true)).toEqual(before)
+  } finally {
+    await db.exec('alter table incoming_analyses drop constraint fail_link')
+  }
+  expect((await o.post()).status).toBe(200)
+})
+test('RF-KOM-002b-T06 seleção pendente, conflito de versão, histórico após exclusão', async () => {
+  const o = await multiple()
+  await o.send()
+  const a = await o.analysisId()
+  const v = await value(`select conversation_id from incoming_analyses where id='${a}'`)
+  await asUser(o.u, async () => {
+    await choose(a, o.deal)
+    const link = (version: number) =>
+      value(
+        `select link_incoming('${o.a}','${v}','${a}','${o.deal}',${version},'${o.c}','${o.c}',false)->>'status'`
+      )
+    expect(await link(0)).toBe('409')
+    expect(await link(1)).toBe('200')
+  })
+  await db.exec(`delete from deals where id='${o.deal}'`)
+  expect(
+    await value(
+      `select linked_deal_id from incoming_analyses where id='${a}' and target_deal_id is null and selection_version=1`
+    )
+  ).toBe(o.deal)
+  expect(
+    await value(`select original_deal_id from incoming_selections where analysis_id='${a}'`)
+  ).toBe(o.deal)
+  await asUser(o.u, async () => {
+    expect(await choices(a)).toBeNull()
+    await expect(choose(a, o.second, 1)).rejects.toMatchObject({ code: 'PT409' })
+  })
+})
+
+test('RF-KOM-002b-T09 ciclo anterior e provisório recusado não permitem vínculo', async () => {
+  const o = await linkCase(true, false)
+  expect((await decide(o, o.old, 'reject')).status).toBe(204)
+  expect((await o.post()).status).toBe(409)
+  const another = await linkCase(false, false)
+  await another.source.send('second')
+  await db.exec(`insert into incoming_analyses(account_id,conversation_id,cycle,origin_channel,origin_message_id,duplicate)
+    select '${another.a}','${another.source.v}',2,'whatsapp',id,true from messages
+    where conversation_id='${another.source.v}' and message_id='second'`)
+  const before = await another.snapshot(true)
+  expect((await another.post()).status).toBe(409)
+  expect(await another.snapshot(true)).toEqual(before)
 })

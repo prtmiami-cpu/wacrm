@@ -363,6 +363,27 @@
         "form": "Formulario"
       }
     },
+    "incomingLink": {
+      "viaChat": "Negocios vinculados por conversación",
+      "own": "Negocios propios del contacto",
+      "original": "Conversación original",
+      "recent": "Conversación más reciente del contacto",
+      "removed": "Negocio vinculado eliminado",
+      "readError": "No se pudieron consultar los vínculos.",
+      "unavailable": "Negocio no disponible.",
+      "open": "Vincular a un negocio existente",
+      "description": "Elige un negocio abierto. Se conservan las conversaciones y solo se elimina la tarjeta provisional de esta entrada, si existe.",
+      "search": "Buscar negocio, contacto o ID del negocio",
+      "empty": "No hay negocios elegibles.",
+      "pending": "Selección pendiente",
+      "previous": "Anterior",
+      "next": "Siguiente",
+      "confirm": "Confirmo el vínculo del chat de {source} al negocio de {destination}. Los contactos seguirán separados.",
+      "submit": "Vincular conversación",
+      "linked": "Conversación vinculada",
+      "failed": "No se pudo vincular. Cierra y vuelve a abrir para reintentar.",
+      "conflict": "Los datos cambiaron. Vuelve a abrir y revisa el negocio."
+    },
     "incomingSelection": {
       "pending": "Selección pendiente",
       "choose": "Elige un negocio",
