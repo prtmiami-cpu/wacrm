@@ -149,7 +149,7 @@ export default function ContactsPage() {
       // Tag filter active — resolve it server-side (join + distinct +
       // windowed total count + pagination) so a tag covering many
       // contacts can't silently truncate the result or overflow an IN
-      // clause. See migration 025_filter_contacts_by_tags.
+      // clause. RF-KOM-002c: same visible_contacts projection as below (096).
       const { data, error } = await supabase.rpc('filter_contacts_by_tags', {
         p_tag_ids: selectedTagIds,
         p_search: contactSearchPattern(term),
@@ -169,9 +169,10 @@ export default function ContactsPage() {
       countIsExact = rows.length > 0;
     } else {
       let query = supabase
-        .from('contacts')
+        .from('visible_contacts')
         .select('*', { count: 'exact' })
         .order('created_at', { ascending: false })
+        .order('id')
         .range(from, to);
 
       const searchFilter = contactSearchFilter(term, { includeEmail: true });
