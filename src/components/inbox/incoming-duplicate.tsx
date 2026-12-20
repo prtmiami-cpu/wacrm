@@ -5,7 +5,14 @@ import { useTranslations } from "next-intl";
 import { useAuth } from "@/hooks/use-auth";
 import { createClient } from "@/lib/supabase/client";
 
+import Link from "next/link";
+import { dealUrl } from "@/lib/deals/incoming-links";
+import { IncomingLink } from "./incoming-link";
+
 type Reference = {
+  duplicate: boolean;
+  linked_deal_id: string | null;
+  provisional: { status: string; stage: { kind: string } } | null;
   id: string;
   multiple_open: boolean;
   target_deal_id: string | null;
@@ -21,7 +28,8 @@ export function IncomingDuplicate({
   resyncToken: number;
   hasInbound: boolean;
 }) {
-  const t = useTranslations("Inbox.messageThread");
+  const { accountRole } = useAuth();
+  const linkText = useTranslations("Inbox.incomingLink");
   const [reference, setReference] = useState<Reference | null>(null);
 
   // A primeira mensagem pode chegar com o chat aberto. O INSERT e a análise
@@ -30,9 +38,10 @@ export function IncomingDuplicate({
     let active = true;
     const query = createClient()
       .from("incoming_analyses")
-      .select("id,multiple_open,target_deal_id,target:deals!analysis_target(title)")
+      .select(
+        "id,duplicate,linked_deal_id,multiple_open,target_deal_id,target:deals!analysis_target(title),provisional:deals!incoming_analyses_account_id_provisional_deal_id_fkey(status,stage:pipeline_stages(kind))"
+      )
       .eq("conversation_id", conversationId)
-      .eq("duplicate", true)
       .order("cycle", { ascending: false })
       .limit(1)
       .maybeSingle<Reference>();
@@ -44,7 +53,46 @@ export function IncomingDuplicate({
     };
   }, [conversationId, resyncToken, hasInbound]);
 
-  if (reference?.multiple_open && !reference.target_deal_id) {
+  if (!reference) return null;
+  if (reference.linked_deal_id)
+    return (
+      <div role="status" className="bg-card border-b px-4 py-2 text-sm">
+        {reference.target_deal_id && reference.target ? (
+          <Link className="text-primary underline" href={dealUrl(reference.target_deal_id)}>
+            {linkText("linked")} · {reference.target.title} #{reference.linked_deal_id.slice(0, 8)}
+          </Link>
+        ) : <span>{linkText("removed")} #{reference.linked_deal_id.slice(0,8)}</span>}
+      </div>
+    );
+  const pending =
+    reference.duplicate ||
+    (reference.provisional?.status === "open" && reference.provisional.stage?.kind === "incoming");
+  if (!pending) return null;
+  return (
+    <>
+      {reference.duplicate && <DuplicateInfo reference={reference} resyncToken={resyncToken} />}
+      {accountRole && accountRole !== "viewer" && (
+        <IncomingLink
+          key={reference.id}
+          analysis={reference.id}
+          conversation={conversationId}
+          onLinked={(id, title) =>
+            setReference({
+              ...reference,
+              linked_deal_id: id,
+              target_deal_id: id,
+              target: { title },
+            })
+          }
+        />
+      )}
+    </>
+  );
+}
+
+function DuplicateInfo({ reference, resyncToken }: { reference: Reference; resyncToken: number }) {
+  const t = useTranslations("Inbox.messageThread");
+  if (reference.multiple_open && !reference.target_deal_id) {
     return (
       <PendingSelection key={reference.id} analysis={reference.id} resyncToken={resyncToken} />
     );

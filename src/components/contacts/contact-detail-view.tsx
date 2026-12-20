@@ -1,5 +1,6 @@
 'use client';
 
+import { LinkedDeals } from '@/components/inbox/linked-deals';
 import {MarketingHistory} from './marketing-history';
 import { useState, useEffect, useCallback } from 'react';
 import { createClient } from '@/lib/supabase/client';
@@ -61,6 +62,7 @@ export function ContactDetailView({
   contactId,
   onUpdated,
 }: ContactDetailViewProps) {
+  const tLink = useTranslations('Inbox.incomingLink');
   const t = useTranslations('Contacts.detailView');
   const locale = useLocale();
   const supabase = createClient();
@@ -692,6 +694,10 @@ export function ContactDetailView({
 
               {/* Deals Tab */}
               <TabsContent value="deals" className="flex-1 overflow-y-auto px-4 py-3">
+                {open && accountId && contactId && (
+                  <LinkedDeals key={accountId+contactId} account={accountId} scope="released_contact_id" id={contactId} />
+                )}
+                <h4 className="mb-2 text-sm font-medium">{tLink('own')}</h4>
                 {loadingDeals ? (
                   <div className="flex items-center justify-center py-8">
                     <Loader2 className="size-5 animate-spin text-primary" />

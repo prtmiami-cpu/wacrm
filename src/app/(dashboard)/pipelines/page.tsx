@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState, useEffect, useRef, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Pipeline, PipelineStage, Deal } from "@/types";
 import { PipelineBoard } from "@/components/pipelines/pipeline-board";
@@ -48,6 +49,12 @@ const SPEC_DEFAULT_STAGES = [
 ] as const;
 
 export default function PipelinesPage() {
+  return <Suspense fallback={null}><PipelinesContent /></Suspense>;
+}
+
+function PipelinesContent() {
+  const requestedDeal = useSearchParams().get("deal");
+  const tLink = useTranslations("Inbox.incomingLink");
   const t = useTranslations("Pipelines.page");
   const tGate = useTranslations("GatedButton");
   const supabase = createClient();
@@ -230,6 +237,26 @@ export default function PipelinesPage() {
     setDefaultStageId(deal.stage_id);
     setDealFormOpen(true);
   }, []);
+
+  // Resolver o ID diretamente, inclusive em outro funil ou fora da primeira página.
+  useEffect(() => {
+    if (!accountId || !requestedDeal || !pipelines.length) return;
+    let cancelled = false;
+    void supabase.from("deals")
+      .select("*, contact:contacts(*), assignee:profiles!deals_assigned_to_fkey(*)")
+      .eq("account_id", accountId).eq("id", requestedDeal).maybeSingle<Deal>()
+      .then(({data}) => {
+        if (cancelled) return;
+        if (!data || !pipelines.some(p => p.id === data.pipeline_id)) {
+          toast.error(tLink("unavailable"));
+          return;
+        }
+        setSelectedPipelineId(data.pipeline_id);
+        handleEditDeal(data);
+        window.history.replaceState(null, "", "/pipelines");
+      });
+    return () => { cancelled = true; };
+  }, [accountId, requestedDeal, pipelines, supabase, handleEditDeal, tLink]);
 
   async function handleCreatePipeline() {
     const name = newPipelineName.trim();

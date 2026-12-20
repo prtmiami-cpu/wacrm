@@ -12,6 +12,8 @@ const h = vi.hoisted(() => ({
     owned: null as { id: string } | null,
     ownedCustomField: null as { id: string } | null,
     /** Row the account-scoped `conversations` lookup resolves. */
+    links: [] as Record<string, unknown>[],
+    createdDeals: [] as unknown[],
     createdForMessage: null as string | null,
     ownedConversation: null as { id: string } | null,
     automations: [] as Record<string, unknown>[],
@@ -90,6 +92,13 @@ vi.mock("./admin-client", () => {
       }
       // ownership guard / condition read
       return { data: state.owned, error: null };
+    }
+    if (table === "incoming_analyses") {
+      return { data: one(state.links.filter((r) => matches(r, ops.filters))), error: null };
+    }
+    if (table === "deals" && type === "insert") {
+      state.createdDeals.push(ops.payload);
+      return { data: { id: "created" }, error: null };
     }
     if (table === "deals" && type === "select") {
       const hit = ops.filters.some(([, k, v]) => k === "inbound_message_id" && v === state.createdForMessage);
@@ -201,6 +210,8 @@ const ACCOUNT = "acct-1";
 beforeEach(() => {
   h.state.owned = null;
   h.state.ownedCustomField = null;
+  h.state.links = [];
+  h.state.createdDeals = [];
   h.state.createdForMessage = null;
   h.state.ownedConversation = null;
   h.state.automations = [];
@@ -272,6 +283,42 @@ describe("runAutomationsForTrigger — tenant isolation", () => {
     expect(h.state.fromCalls).toContain("conversations");
     expect(h.state.fromCalls).not.toContain("automations");
     expect(h.state.updateCalls).toHaveLength(0);
+  });
+
+  it.each([
+    ["RF-KOM-002b-T12", "c1"],
+    ["RF-KOM-002e-T07", "other"],
+  ])("%s protects the source on delayed resume and replay, not later events", async (_, destination) => {
+    h.state.owned = { id: "c1" };
+    h.state.automations = [automationWithUpdateStep()];
+    h.state.steps = [{
+      ...updateStep(), step_type: "create_deal",
+      step_config: { pipeline_id: "p", stage_id: "s", title: "Order" },
+    }];
+    const history = {
+      account_id: ACCOUNT, origin_message_id: "first", released_contact_id: "c1",
+      linked_at: "2026-12-20", removed_provisional_id: "deleted",
+      destination_contact_id: destination,
+    };
+    h.state.links = [
+      history,
+      { ...history, account_id: "foreign", origin_message_id: "later" },
+      { ...history, origin_message_id: "later", removed_provisional_id: null },
+    ];
+    await resumePendingExecution({
+      id: "pending", account_id: ACCOUNT, user_id: "u1", automation_id: "a1",
+      contact_id: "c1", log_id: "log1", branch: null, parent_step_id: null,
+      next_step_position: 0, context: { inbound_message_id: "first" },
+    });
+    const dispatch = (inbound_message_id: string) => runAutomationsForTrigger({
+      accountId: ACCOUNT, triggerType: "new_message_received",
+      contactId: "c1", context: { inbound_message_id },
+    });
+    await dispatch("first");
+    expect(JSON.stringify(h.state.logUpdates).match(/deal already resolved by incoming link/g)).toHaveLength(2);
+    expect(h.state.createdDeals).toEqual([]);
+    await dispatch("later");
+    expect(h.state.createdDeals).toMatchObject([{ contact_id: "c1", account_id: ACCOUNT }]);
   });
 
   it("RF-KOM-001-T04 skips create_deal only for the auto-created event", async () => {

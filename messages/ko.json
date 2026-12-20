@@ -363,6 +363,27 @@
         "form": "양식"
       }
     },
+    "incomingLink": {
+      "viaChat": "대화로 연결된 거래",
+      "own": "연락처 소유 거래",
+      "original": "원래 대화",
+      "recent": "이 연락처의 최근 대화",
+      "removed": "연결된 거래 삭제됨",
+      "readError": "연결 정보를 불러오지 못했습니다.",
+      "unavailable": "거래를 사용할 수 없습니다.",
+      "open": "기존 거래에 연결",
+      "description": "진행 중인 거래를 선택하세요. 대화는 유지되며 이 접수의 임시 카드만 삭제됩니다.",
+      "search": "거래, 연락처 또는 거래 ID 검색",
+      "empty": "연결할 수 있는 거래가 없습니다.",
+      "pending": "선택 대기 중",
+      "previous": "이전",
+      "next": "다음",
+      "confirm": "{source}의 대화를 {destination}의 거래에 연결합니다. 두 연락처는 별도로 유지됩니다.",
+      "submit": "대화 연결",
+      "linked": "대화 연결됨",
+      "failed": "연결하지 못했습니다. 닫았다가 다시 시도하세요.",
+      "conflict": "정보가 변경되었습니다. 다시 열어 거래를 확인하세요."
+    },
     "incomingSelection": {
       "pending": "연결 대기 중",
       "choose": "거래 선택",
