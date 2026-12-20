@@ -18,6 +18,7 @@ import type { Deal, PipelineStage } from "@/types";
 import { DealCard } from "./deal-card";
 import { leadScore } from "@/lib/deals/lead-score";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
 import { Plus } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { formatCurrency } from "@/lib/currency";
@@ -29,6 +30,7 @@ interface PipelineBoardProps {
   onDealMoved: (dealId: string, newStageId: string) => void;
   onAddDeal: (stageId: string) => void;
   onEditDeal: (deal: Deal) => void;
+  onIncomingChange?: () => Promise<void>;
 }
 
 export function PipelineBoard({
@@ -37,6 +39,7 @@ export function PipelineBoard({
   onDealMoved,
   onAddDeal,
   onEditDeal,
+  onIncomingChange,
 }: PipelineBoardProps) {
   const { defaultCurrency } = useAuth();
   const [activeDealId, setActiveDealId] = useState<string | null>(null);
@@ -149,6 +152,7 @@ export function PipelineBoard({
               currency={defaultCurrency}
               onAddDeal={onAddDeal}
               onEditDeal={onEditDeal}
+              onIncomingChange={onIncomingChange}
               scores={scores}
             />
           );
@@ -225,6 +229,7 @@ function StageColumn({
   currency,
   onAddDeal,
   onEditDeal,
+  onIncomingChange,
   scores,
 }: {
   stage: PipelineStage;
@@ -233,6 +238,7 @@ function StageColumn({
   currency: string;
   onAddDeal: (stageId: string) => void;
   onEditDeal: (deal: Deal) => void;
+  onIncomingChange?: () => Promise<void>;
   scores: Map<string, number>;
 }) {
   const t = useTranslations("Pipelines.board");
@@ -282,6 +288,7 @@ function StageColumn({
               deal={deal}
               stage={stage}
               onEdit={onEditDeal}
+              onIncomingChange={onIncomingChange}
               score={scores.get(deal.id)}
             />
           ))
@@ -305,11 +312,13 @@ function DraggableDealCard({
   deal,
   stage,
   onEdit,
+  onIncomingChange,
   score,
 }: {
   deal: Deal;
   stage: PipelineStage;
   onEdit: (deal: Deal) => void;
+  onIncomingChange?: () => Promise<void>;
   score?: number;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
@@ -317,13 +326,49 @@ function DraggableDealCard({
   });
 
   return (
-    <div
-      ref={setNodeRef}
-      {...listeners}
-      {...attributes}
-      style={{ opacity: isDragging ? 0.3 : 1, touchAction: "none" }}
-    >
-      <DealCard deal={deal} stage={stage} onEdit={onEdit} score={score} />
+    <div style={{ opacity: isDragging ? 0.3 : 1 }}>
+      <div ref={setNodeRef} {...listeners} {...attributes} style={{ touchAction: "none" }}>
+        <DealCard deal={deal} stage={stage} onEdit={onEdit} score={score} />
+      </div>
+      {stage.kind === "incoming" && deal.status === "open" && onIncomingChange && (
+        <IncomingActions id={deal.id} refresh={onIncomingChange} />
+      )}
+    </div>
+  );
+}
+
+// RF-KOM-002. Os botões ficam fora do ativador de arraste e do botão de edição.
+function IncomingActions({ id, refresh }: { id: string; refresh: () => Promise<void> }) {
+  const t = useTranslations("Pipelines.card");
+  const [busy, setBusy] = useState(false);
+
+  async function decide(action: "accept" | "reject") {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const response = await fetch(`/api/deals/${id}/incoming`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      if (response.status === 409) toast.error(t("incomingConflict"));
+      else if (!response.ok) throw new Error();
+      await refresh();
+    } catch {
+      toast.error(t("incomingError"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-1 flex gap-2">
+      <Button type="button" size="sm" disabled={busy} onClick={() => decide("accept")}>
+        {t("accept")}
+      </Button>
+      <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => decide("reject")}>
+        {t("reject")}
+      </Button>
     </div>
   );
 }

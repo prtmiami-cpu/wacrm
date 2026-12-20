@@ -75,7 +75,8 @@ export async function findOrCreateChannelConversation(
 export interface InboundChannelMessage {
   accountId: string
   ownerUserId: string
-  contactId: string
+  contactId?: string
+  identity?: Record<string, unknown>
   channel: Channel
   /** ID do provedor (mid do Instagram) ou gerado por nós; chave de idempotência. */
   externalMessageId: string
@@ -104,52 +105,54 @@ export async function ingestInboundChannelMessage(
   db: SupabaseClient,
   input: InboundChannelMessage,
 ): Promise<InboundResult | null> {
-  const conv = await findOrCreateChannelConversation(db, {
-    accountId: input.accountId,
-    ownerUserId: input.ownerUserId,
-    contactId: input.contactId,
-    channel: input.channel,
-  })
-  if (!conv) return null
-  const { conversation } = conv
-
-  if (conv.created) {
+  const contentType = input.contentType ?? 'text'
+  const message = {
+    inbound_channel: input.channel === 'form' ? null : input.channel,
+    content_type: contentType,
+    content_text: input.text,
+    media_url: input.mediaUrl ?? null,
+    media_type: input.mediaType ?? null,
+    message_id: input.externalMessageId,
+    created_at: input.receivedAt ?? new Date().toISOString(),
+  }
+  let conversation: ConversationRow
+  let created: boolean
+  let messageId: string | null
+  if (input.channel === 'form') {
+    // Formulários mantêm o fluxo de Marketing, sem criar negócio na Entrada.
+    if (!input.contactId) return null
+    const conv = await findOrCreateChannelConversation(db, { ...input, contactId: input.contactId })
+    if (!conv) return null
+    conversation = conv.conversation
+    created = conv.created
+    const { data, error } = await db.from('messages').upsert({
+      ...message, conversation_id: conversation.id, sender_type: 'customer', status: 'delivered',
+    }, { onConflict: 'conversation_id,message_id', ignoreDuplicates: true }).select('id')
+    if (error) return null
+    messageId = data?.[0]?.id ?? null
+  } else {
+    const { data, error } = await db.rpc('ingest_chat_message', {
+      p_account: input.accountId, p_owner: input.ownerUserId,
+      p_identity: input.identity ?? { id: input.contactId }, p_message: message,
+    })
+    if (error || !data) {
+      console.error('[channels] inbound transaction failed', error?.code)
+      return null
+    }
+    conversation = data.conversation
+    created = data.conversation_created
+    messageId = data.message_id
+  }
+  if (created) {
     await dispatchWebhookEvent(db, input.accountId, 'conversation.created', {
-      conversation_id: conversation.id,
-      contact_id: input.contactId,
-      channel: input.channel,
+      conversation_id: conversation.id, contact_id: conversation.contact_id, channel: input.channel,
     })
   }
 
-  const contentType = input.contentType ?? 'text'
-  const { data: rows, error } = await db
-    .from('messages')
-    .upsert(
-      {
-        conversation_id: conversation.id,
-        sender_type: 'customer',
-        inbound_channel: input.channel === 'form' ? null : input.channel,
-        content_type: contentType,
-        content_text: input.text,
-        media_url: input.mediaUrl ?? null,
-        media_type: input.mediaType ?? null,
-        message_id: input.externalMessageId,
-        status: 'delivered',
-        created_at: input.receivedAt ?? new Date().toISOString(),
-      },
-      { onConflict: 'conversation_id,message_id', ignoreDuplicates: true },
-    )
-    .select('id')
-
-  if (error) {
-    console.error('[channels] inbound message insert failed:', error.message)
-    return null
-  }
-
-  if (!rows || rows.length === 0) {
+  if (!messageId) {
     return {
       conversationId: conversation.id,
-      conversationCreated: conv.created,
+      conversationCreated: created,
       inserted: false,
       messageId: null,
     }
@@ -165,7 +168,7 @@ export async function ingestInboundChannelMessage(
 
   await dispatchWebhookEvent(db, input.accountId, 'message.received', {
     conversation_id: conversation.id,
-    contact_id: input.contactId,
+    contact_id: conversation.contact_id,
     channel: input.channel,
     external_message_id: input.externalMessageId,
     content_type: contentType,
@@ -174,9 +177,9 @@ export async function ingestInboundChannelMessage(
 
   return {
     conversationId: conversation.id,
-    conversationCreated: conv.created,
+    conversationCreated: created,
     inserted: true,
-    messageId: (rows[0] as { id: string }).id,
+    messageId,
   }
 }
 

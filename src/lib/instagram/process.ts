@@ -1,6 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { decrypt } from '@/lib/whatsapp/encryption'
-import { findOrCreateInstagramContact } from '@/lib/channels/contacts'
 import { ingestInboundChannelMessage, resolveOwnerUserId } from '@/lib/channels/inbound'
 import { fetchInstagramProfile } from './api'
 import { parseInstagramWebhook, type InstagramWebhookBody } from './webhook'
@@ -78,22 +77,14 @@ export async function processInstagramWebhook(
       if (token) profile = await lookupProfile(m.senderId, token)
     }
 
-    const contact = await findOrCreateInstagramContact(db, {
-      accountId: config.account_id,
-      ownerUserId,
-      igsid: m.senderId,
-      name: profile?.name,
-      username: profile?.username,
-    })
-    if (!contact) {
-      summary.skipped++
-      continue
-    }
-
     const result = await ingestInboundChannelMessage(db, {
       accountId: config.account_id,
       ownerUserId,
-      contactId: contact.contact.id,
+      identity: {
+        instagram_user_id: m.senderId,
+        instagram_username: profile?.username,
+        name: profile?.name?.trim() || (profile?.username ? '@' + profile.username : 'Instagram ' + m.senderId.slice(-6)),
+      },
       channel: 'instagram',
       externalMessageId: m.mid,
       contentType: m.contentType,

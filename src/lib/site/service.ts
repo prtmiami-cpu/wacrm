@@ -2,11 +2,9 @@ import crypto from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { findOrCreateLeadContact, normalizeEmail } from '@/lib/channels/contacts'
 import {
-  findOrCreateChannelConversation,
   ingestInboundChannelMessage,
   resolveOwnerUserId,
 } from '@/lib/channels/inbound'
-import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
 import {
   formatFormMessage,
   generateVisitorToken,
@@ -110,8 +108,8 @@ export interface WebchatSessionRow {
   id: string
   account_id: string
   site_channel_id: string
-  contact_id: string
-  conversation_id: string
+  contact_id: string | null
+  conversation_id: string | null
 }
 
 /**
@@ -125,37 +123,17 @@ export async function startWebchatSession(
   site: SiteChannelRow,
   visitor: { name?: string | null; email?: string | null },
 ): Promise<{ token: string; session: WebchatSessionRow } | null> {
-  const ownerUserId = await resolveOwnerUserId(db, site.account_id, site.created_by)
-  if (!ownerUserId) return null
-
+  // RF-KOM-002. A sessão reserva a identidade até a primeira mensagem.
   const email = normalizeEmail(visitor.email)
   const name = visitor.name?.trim().slice(0, 120) || email || `Visitante ${site.name}`
-  const { data: contact, error: contactError } = await db
-    .from('contacts')
-    .insert({ account_id: site.account_id, user_id: ownerUserId, phone: '', name, email })
-    .select('id')
-    .single()
-  if (contactError || !contact) {
-    console.error('[site] webchat contact create failed:', contactError?.message)
-    return null
-  }
-
-  const conv = await findOrCreateChannelConversation(db, {
-    accountId: site.account_id,
-    ownerUserId,
-    contactId: contact.id,
-    channel: 'webchat',
-  })
-  if (!conv) return null
-
   const token = generateVisitorToken()
   const { data: session, error } = await db
     .from('webchat_sessions')
     .insert({
       account_id: site.account_id,
       site_channel_id: site.id,
-      contact_id: contact.id,
-      conversation_id: conv.conversation.id,
+      visitor_name: name,
+      visitor_email: email,
       token_hash: hashVisitorToken(token),
     })
     .select('id, account_id, site_channel_id, contact_id, conversation_id')
@@ -163,14 +141,6 @@ export async function startWebchatSession(
   if (error || !session) {
     console.error('[site] webchat session create failed:', error?.message)
     return null
-  }
-
-  if (conv.created) {
-    await dispatchWebhookEvent(db, site.account_id, 'conversation.created', {
-      conversation_id: conv.conversation.id,
-      contact_id: contact.id,
-      channel: 'webchat',
-    })
   }
 
   return { token, session: session as WebchatSessionRow }
@@ -206,11 +176,12 @@ export async function postVisitorMessage(
   const result = await ingestInboundChannelMessage(db, {
     accountId: session.account_id,
     ownerUserId,
-    contactId: session.contact_id,
+    identity: { session_id: session.id, site_id: site.id },
     channel: 'webchat',
     externalMessageId: `webchat_${session.id}_${safeClientId}`,
     text,
   })
+  if (!result) return null
   await db
     .from('webchat_sessions')
     .update({ last_seen_at: new Date().toISOString() })
@@ -251,6 +222,7 @@ export async function listWebchatMessages(
   session: WebchatSessionRow,
   since: string | null,
 ): Promise<PublicChatMessage[]> {
+  if (!session.conversation_id) return []
   let query = db
     .from('messages')
     .select('id, sender_type, content_text, media_url, content_type, created_at, status')

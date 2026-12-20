@@ -228,6 +228,18 @@ vi.mock('@supabase/supabase-js', () => ({
       }
     },
     rpc: (name: string, args: Record<string, unknown>) => {
+      if (name === 'ingest_chat_message') {
+        const identity = args.p_identity as Record<string, unknown>
+        const row = args.p_message as Record<string, unknown>
+        if (!identity.id) h.state.contactInserts.push({ ...identity, account_id: args.p_account })
+        if (identity.patch) h.state.contactUpdates.push(identity.patch as Record<string, unknown>)
+        h.state.upsertCalls.push({ row, options: args })
+        return Promise.resolve({ data: {
+          contact: { id: identity.id ?? 'contact-new' }, contact_created: !identity.id,
+          conversation: h.state.conversation, conversation_created: false,
+          message_id: h.state.messageUpsertResult[0]?.id ?? null,
+        }, error: null })
+      }
       h.state.rpcCalls.push({ name, args })
       return Promise.resolve({ data: null, error: null })
     },
@@ -432,12 +444,10 @@ describe('inbound webhook: idempotent insert (#367)', () => {
   it('a genuine first delivery persists once and fans out downstream', async () => {
     await runWebhook()
 
-    // Inserted via upsert with the (conversation_id, message_id) conflict
-    // target — not a bare insert.
+    // The conflict target now lives in SQL (also exercised by RF-KOM-002-T10).
     expect(h.state.upsertCalls).toHaveLength(1)
     expect(h.state.upsertCalls[0].options).toMatchObject({
-      onConflict: 'conversation_id,message_id',
-      ignoreDuplicates: true,
+      p_account: 'acc-1', p_message: { message_id: TEXT_MESSAGE.id, inbound_channel: 'whatsapp' },
     })
     // Downstream side effects ran exactly once.
     expect(h.state.rpcCalls).toHaveLength(1)
@@ -521,7 +531,7 @@ describe('inbound webhook: template quick-reply buttons (#478)', () => {
       content_type: 'interactive',
       content_text: 'Yes, interested',
       interactive_reply_id: 'YES_INTERESTED',
-      reply_to_message_id: null,
+      parent_id: 'wamid.BROADCAST1',
     })
   })
 

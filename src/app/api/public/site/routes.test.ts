@@ -125,11 +125,13 @@ describe('chat do site', () => {
     expect(typeof token).toBe('string')
     // o banco guarda só o hash
     expect(db.tables.webchat_sessions[0].token_hash).not.toBe(token)
+    expect(db.tables.contacts).toHaveLength(1)
+    expect(db.tables.conversations.some((c) => c.channel === 'webchat')).toBe(false)
+    const sent = await chatPOST(req('POST', { text: 'Tem entrega?', client_id: 'abcdefgh1' }, { 'x-visitor-token': token }), params())
+    expect(sent.status).toBe(200)
     const conv = db.tables.conversations.find((c) => c.channel === 'webchat')!
     expect(conv.account_id).toBe('A')
 
-    const sent = await chatPOST(req('POST', { text: 'Tem entrega?', client_id: 'abcdefgh1' }, { 'x-visitor-token': token }), params())
-    expect(sent.status).toBe(200)
     // reenvio com o mesmo client_id não duplica
     await chatPOST(req('POST', { text: 'Tem entrega?', client_id: 'abcdefgh1' }, { 'x-visitor-token': token }), params())
     expect(db.tables.messages.filter((m) => m.conversation_id === conv.id)).toHaveLength(1)

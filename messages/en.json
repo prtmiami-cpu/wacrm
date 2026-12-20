@@ -844,6 +844,10 @@
       "addDeal": "Add Deal"
     },
     "card": {
+      "accept": "Accept",
+      "reject": "Reject",
+      "incomingConflict": "This action is no longer available. Check the pipeline.",
+      "incomingError": "Could not save your decision.",
       "noContact": "No contact",
       "won": "Won",
       "lost": "Lost",

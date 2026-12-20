@@ -13,7 +13,7 @@ for _ in {1..60}; do
   sleep 1
 done
 { echo 'set client_min_messages=warning;'; cat supabase/ci/incoming-fixture.sql
-  for migration in supabase/migrations/0[0-8][0-9]_*.sql; do cat "$migration"; echo; done
+  for migration in supabase/migrations/0[0-8][0-9]_*.sql supabase/migrations/090_*.sql; do cat "$migration"; echo; done
 } | query >/dev/null
 
 user_id=$(query -c "insert into auth.users(email) values('inbound@example.invalid') returning id")
@@ -46,3 +46,45 @@ result=$(query -c "select
   (select count(*) from deal_stage_events where account_id='$account')")
 echo "RF-KOM-001-T04/T05/T07 pipelines|deals|contacts_with_deal|messages|events: $result"
 test "$result" = '1|2|2|3|2'
+
+# RF-KOM-002-T03. Cada decisão usa uma sessão independente. Esperar pelo
+# pg_sleep após o bloqueio garante que o primeiro pedido está em andamento.
+decide() {
+  query -c "begin; set role authenticated; set request.jwt.claim.sub='$user_id';
+    select decide_incoming('$account','$1','$2')->>'status'; select pg_sleep($3); commit;"
+}
+for winner in accept reject; do
+  if [ "$winner" = accept ]; then n=1; loser=reject; status=200
+  else n=2; loser=accept; status=204; fi
+  deal=$(query -c "select d.id from deals d join contacts c on c.id=d.contact_id where c.name='Test$n'")
+  (test "$(decide "$deal" "$winner" 2)" = "$status") & first=$!
+  for _ in {1..30}; do
+    sleeping=$(query -c "select count(*) from pg_stat_activity where wait_event='PgSleep' and query like '%$deal%'")
+    if [ "$sleeping" = 1 ]; then break; fi
+    sleep 0.05
+  done
+  test "$sleeping" = 1
+  test "$(decide "$deal" "$loser" 0)" = 409
+  wait "$first"
+  test "$(query -c "select action from incoming_decisions where deal_id='$deal'")" = "$winner"
+  echo "RF-KOM-002-T03 $winner=$status $loser=409"
+done
+
+# RF-KOM-002-T10. Duas mensagens e uma reentrega, sem contato prévio.
+ingest() {
+  query -c "begin; set role service_role;
+    select ingest_chat_message('$account','$user_id','{\"name\":\"New\",\"phone\":\"999\"}',
+      '{\"inbound_channel\":\"whatsapp\",\"message_id\":\"$1\",\"content_type\":\"text\"}');
+    select pg_sleep(0.5); commit;" >/dev/null
+}
+ingest first & first=$!
+ingest second & second=$!
+ingest first & replay=$!
+for pid in "$first" "$second" "$replay"; do wait "$pid"; done
+counts=$(query -c "select count(distinct c.id),count(distinct v.id),count(distinct m.id),count(distinct d.id)
+  from contacts c join conversations v on v.contact_id=c.id join messages m on m.conversation_id=v.id
+  join deals d on d.contact_id=c.id where c.phone='999'")
+echo "RF-KOM-002-T10 contacts|conversations|messages|deals: $counts"
+test "$counts" = '1|1|2|1'
+query < supabase/ci/verify-schema.sql
+query < supabase/ci/tenant-write-checks.sql
