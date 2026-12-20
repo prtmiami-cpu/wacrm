@@ -13,7 +13,7 @@ for _ in {1..60}; do
   sleep 1
 done
 { echo 'set client_min_messages=warning;'; cat supabase/ci/incoming-fixture.sql
-  for migration in supabase/migrations/0[0-8][0-9]_*.sql supabase/migrations/09[0123]_*.sql; do cat "$migration"; echo; done
+  for migration in supabase/migrations/0[0-8][0-9]_*.sql supabase/migrations/09[01234]_*.sql; do cat "$migration"; echo; done
 } | query >/dev/null
 
 user_id=$(query -c "insert into auth.users(email) values('inbound@example.invalid') returning id")
@@ -106,5 +106,41 @@ counts=$(query -c "select count(distinct d.id),count(distinct a.id),count(distin
   where c.account_id='$account' and c.name='Test3'")
 echo "RF-KOM-001a-T14 deals|duplicates|messages: $counts"
 test "$counts" = '1|1|2'
+# RF-KOM-001c-T09. Dois ingressos concorrentes e duas escolhas distintas
+# baseadas na mesma versão. Só a primeira escolha pode ser persistida.
+query -c "insert into contacts(account_id,user_id,name,phone)
+    values ('$account','$user_id','Test4','5550004');
+  insert into conversations(account_id,user_id,contact_id)
+    select '$account','$user_id',id from contacts where account_id='$account' and name='Test4';
+  insert into deals(account_id,user_id,contact_id,pipeline_id,stage_id,title)
+    select '$account','$user_id',c.id,p.id,s.id,'Candidato '||i from contacts c
+    join pipelines p on p.account_id=c.account_id join pipeline_stages s on s.pipeline_id=p.id
+    cross join generate_series(1,2) i
+    where c.name='Test4' and c.account_id='$account' and s.kind='incoming'"
+send 4 multi1 1 & first=$!
+send 4 multi2 0 & second=$!
+wait "$first"
+wait "$second"
+analysis=$(query -c "select id from incoming_analyses where account_id='$account' and multiple_open
+  and duplicate and target_deal_id is null and provisional_deal_id is null")
+test -n "$analysis"
+pick() {
+  query -c "begin; set role authenticated; set request.jwt.claim.sub='$user_id';
+    select select_incoming_candidate('$analysis',(select id from deals where title='Candidato $1'
+      and account_id='$account'),0); select pg_sleep($2); commit;"
+}
+(test "$(pick 1 3)" = 1) & first=$!
+for _ in {1..40}; do
+  sleeping=$(query -c "select count(*) from pg_stat_activity where wait_event='PgSleep' and query like '%$analysis%'")
+  if [ "$sleeping" = 1 ]; then break; fi
+  sleep 0.05
+done
+test "$sleeping" = 1
+if failure=$(pick 2 0 2>&1); then exit 1; fi
+[[ "$failure" == *stale_selection* ]]
+wait "$first"
+test "$(pick 1 0)" = 1
+test "$(query -c "select count(*) from incoming_selections where analysis_id='$analysis'")" = 1
+echo "RF-KOM-001c-T09: uma escolha persistida, conflito para a outra, repetição idempotente"
 query < supabase/ci/verify-schema.sql
 query < supabase/ci/tenant-write-checks.sql

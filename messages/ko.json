@@ -363,6 +363,16 @@
         "form": "양식"
       }
     },
+    "incomingSelection": {
+      "pending": "연결 대기 중",
+      "choose": "거래 선택",
+      "save": "선택 저장",
+      "empty": "선택할 수 있는 진행 중인 거래가 없습니다.",
+      "unavailable": "이전 선택을 더 이상 사용할 수 없습니다.",
+      "conflict": "목록이나 선택이 변경되었습니다. 거래를 확인하고 다시 시도하세요.",
+      "failed": "선택을 업데이트하지 못했습니다.",
+      "refresh": "거래 새로고침"
+    },
     "messageThread": {
       "duplicateDeal": "기존 거래: {title}",
       "backToConversations": "대화 목록으로 돌아가기",

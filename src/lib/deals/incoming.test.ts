@@ -31,6 +31,7 @@ beforeAll(async () => {
   await db.exec(readFileSync(dir + '091_protect_incoming_stage.sql', 'utf8'))
   await db.exec(readFileSync(dir + '092_incoming_analysis.sql', 'utf8'))
   await db.exec(readFileSync(dir + '093_incoming_rejection_history.sql', 'utf8'))
+  await db.exec(readFileSync(dir + '094_incoming_candidates.sql', 'utf8'))
 }, 90000)
 afterAll(async () => {
   await db.close()
@@ -918,4 +919,208 @@ test('RF-KOM-001a-T20 falha na exclusão reverte decisão e histórico, permitin
   }
   expect((await decide(o, o.deal, 'reject')).status).toBe(204)
   expect(await rejectionHistory(o.a)).toHaveLength(1)
+})
+
+async function multiple() {
+  const o = await commercial()
+  const add = (stage = o.entry) =>
+    value(`insert into deals(account_id,user_id,pipeline_id,stage_id,contact_id,title,value)
+    values ('${o.a}','${o.u}','${o.p}','${stage}','${o.c}','Outro',50) returning id`)
+  const second = await add()
+  const send = () => ingest(o)
+  const analysis = () =>
+    value(`select id ${o.analysis} and multiple_open and duplicate
+    and target_deal_id is null and provisional_deal_id is null and rejected_deal_id is null`)
+  return { ...o, add, second, send, analysisId: analysis }
+}
+async function choices(analysis: string) {
+  const { rows } = await db.query<{
+    list: { version: number; selected: string | null; live: string | null; candidates: { id: string }[] }
+  }>('select incoming_candidates($1) as list', [analysis])
+  return rows[0].list
+}
+const choose = (analysis: string, deal: string, version = 0) =>
+  value(`select select_incoming_candidate('${analysis}','${deal}',${version})`)
+
+test('RF-KOM-001c-T01 primeiro ingresso múltiplo sem negócio novo, escolha ou vínculo automático', async () => {
+  const o = await multiple()
+  const first = await o.send()
+  await o.send()
+  await ingest(o, 'whatsapp', undefined, 'next')
+  expect(await value(`select count(*) ${o.analysis}`)).toBe(1)
+  expect(
+    await value(`select origin_message_id ${o.analysis} and cycle=1 and origin_channel='whatsapp'`)
+  ).toBe(first.message_id)
+  const analysis = await o.analysisId()
+  expect(
+    await value(`select count(*) from deals where account_id='${o.a}' and conversation_id is null`)
+  ).toBe(2)
+  await asUser(o.u, async () => {
+    const list = await choices(analysis)
+    expect(list).toMatchObject({ version: 0, selected: null })
+    expect(list.candidates.map((d) => d.id).sort()).toEqual([o.deal, o.second].sort())
+  })
+})
+
+test('RF-KOM-001c-T02 D5 persiste autor e instante sem efeitos comerciais e tolera repetição', async () => {
+  const o = await multiple()
+  await o.send()
+  const a = await o.analysisId()
+  const snapshot = () =>
+    value(`select jsonb_agg(to_jsonb(d) order by id) from deals d where account_id='${o.a}'`)
+  const before = await snapshot()
+  const contact = await value(`select to_jsonb(c) from contacts c where id='${o.c}'`)
+  await db.exec(`update profiles set account_role='agent' where user_id='${o.u}'`)
+  await asUser(o.u, async () => {
+    expect(await choose(a, o.second)).toBe(1)
+    expect(await choose(a, o.second)).toBe(1)
+  })
+  await asUser(o.u, async () => {
+    expect(await choices(a)).toMatchObject({ selected: o.second, version: 1 })
+    expect(
+      await value(
+        `select count(*) from incoming_selections where analysis_id='${a}' and selected_by='${o.u}' and created_at is not null`
+      )
+    ).toBe(1)
+  })
+  expect(await o.analysisId()).toBe(a)
+  expect(await snapshot()).toEqual(before)
+  expect(await value(`select to_jsonb(c) from contacts c where id='${o.c}'`)).toEqual(contact)
+  expect(await value(`select count(*) from incoming_decisions where account_id='${o.a}'`)).toBe(0)
+})
+
+test('RF-KOM-001c-T03 D6 Entrada desativada, ganho, perda, zero, um e novos candidatos', async () => {
+  const o = await multiple()
+  expect((await toggle(o, o.p, false)).status).toBe(200)
+  await o.send()
+  const a = await o.analysisId()
+  expect((await choices(a)).candidates).toHaveLength(2)
+  await db.exec(`update deals set status='won' where id='${o.deal}'`)
+  expect(await choices(a)).toMatchObject({ candidates: [{ id: o.second }], selected: null })
+  await asUser(o.u, async () => {
+    await expect(choose(a, o.deal)).rejects.toMatchObject({ code: 'PT409' })
+  })
+  await db.exec(`update deals set status='lost' where id='${o.second}'`)
+  expect(await choices(a)).toMatchObject({ candidates: [], selected: null })
+  expect(await o.analysisId()).toBe(a)
+  const added = await o.add()
+  expect(await choices(a)).toMatchObject({ candidates: [{ id: added }], selected: null })
+  await asUser(o.u, async () => {
+    expect(await choose(a, added)).toBe(1)
+  })
+})
+
+test('RF-KOM-001c-T04 escolha obsoleta não substitui outra e exclusão preserva identidade', async () => {
+  const o = await multiple()
+  await o.send()
+  const a = await o.analysisId()
+  await asUser(o.u, async () => {
+    await choose(a, o.deal)
+    await expect(choose(a, o.second)).rejects.toMatchObject({ code: 'PT409' })
+    expect(await choose(a, o.second, 1)).toBe(2)
+  })
+  await db.exec(`delete from deals where id='${o.second}'`)
+  expect(await choices(a)).toMatchObject({
+    version: 2,
+    selected: o.second,
+    live: null,
+    candidates: [{ id: o.deal }],
+  })
+  await asUser(o.u, async () => {
+    await expect(choose(a, o.second, 2)).rejects.toMatchObject({ code: 'PT409' })
+  })
+  expect(await value(`select count(*) from incoming_selections where analysis_id='${a}'`)).toBe(2)
+})
+
+test('RF-KOM-001c-T05 RLS, conta e contato distintos, viewer, conta sem escrita e FK composta', async () => {
+  const a = await multiple(),
+    b = await multiple()
+  await a.send()
+  await b.send()
+  const x = await a.analysisId(),
+    y = await b.analysisId()
+  const stranger = await chat(a)
+  const foreign =
+    await value(`insert into deals(account_id,user_id,pipeline_id,stage_id,contact_id,title)
+ values ('${a.a}','${a.u}','${a.p}','${a.s}','${stranger.c}','Fora') returning id`)
+  await asUser(a.u, async () => {
+    await expect(choose(x, foreign)).rejects.toMatchObject({ code: 'PT409' })
+    await expect(choose(x, b.deal)).rejects.toMatchObject({ code: 'PT409' })
+    await choose(x, a.deal)
+  })
+  await asUser(b.u, async () => {
+    expect(await choices(x)).toBeNull()
+    expect(await value(`select count(*) from incoming_selections where analysis_id='${x}'`)).toBe(0)
+    await expect(choose(x, a.deal)).rejects.toMatchObject({ code: '42501' })
+    await expect(choose(y, a.deal)).rejects.toMatchObject({ code: 'PT409' })
+    for (const sql of [
+      'delete from incoming_selections',
+      'update incoming_selections set version=9',
+      'insert into incoming_selections default values',
+    ])
+      await expect(db.exec(sql)).rejects.toMatchObject({ code: '42501' })
+  })
+  await expect(
+    db.exec(`update incoming_selections set analysis_id='${y}' where analysis_id='${x}'`)
+  ).rejects.toMatchObject({ code: '23503' })
+  await db.exec(`update profiles set account_role='viewer' where user_id='${b.u}'`)
+  await asUser(b.u, async () => {
+    expect((await choices(y)).candidates).toHaveLength(2)
+    await expect(choose(y, b.deal)).rejects.toMatchObject({ code: '42501' })
+  })
+  await db.exec(
+    `update accounts set plan_status='trialing', trial_ends_at=now()-interval '1 day' where id='${a.a}'`
+  )
+  await asUser(a.u, async () => {
+    await expect(choose(x, a.second, 1)).rejects.toMatchObject({ code: '42501' })
+  })
+})
+
+test('RF-KOM-001c-T06 rollback do ingresso múltiplo e nova tentativa', async () => {
+  const o = await multiple()
+  await db.exec(
+    'alter table incoming_analyses add constraint fail_multi check(not multiple_open) not valid'
+  )
+  try {
+    await expect(o.send()).rejects.toMatchObject({ code: '23514' })
+    expect(await value(`select count(*) ${o.analysis}`)).toBe(0)
+    expect(await value(`select count(*) from conversations where account_id='${o.a}'`)).toBe(0)
+  } finally {
+    await db.exec('alter table incoming_analyses drop constraint fail_multi')
+  }
+  await o.send()
+  expect(await o.analysisId()).toBeTruthy()
+})
+
+test('RF-KOM-001c-T07 mantém ciclos separados, sem reabrir nem escolher em ciclo anterior', async () => {
+  const o = await multiple()
+  await o.send()
+  const a = await o.analysisId()
+  await asUser(o.u, async () => {
+    await choose(a, o.deal)
+  })
+  const next = await ingest(o, 'whatsapp', undefined, 'another')
+  // Apenas massa de teste para um ciclo distinto.
+  const other =
+    await value(`insert into incoming_analyses(account_id,conversation_id,cycle,origin_channel,origin_message_id,duplicate,multiple_open)
+ select account_id,conversation_id,2,origin_channel,'${next.message_id}',true,true from incoming_analyses where id='${a}' returning id`)
+  await asUser(o.u, async () => {
+    await expect(choose(a, o.second, 1)).rejects.toMatchObject({ code: 'PT409' })
+    expect((await choices(other)).selected).toBeNull()
+    await choose(other, o.second)
+  })
+  expect(await value(`select original_deal_id from incoming_selections where analysis_id='${a}'`)).toBe(
+    o.deal
+  )
+})
+
+test('RF-KOM-001c-T08 destino único excluído não vira análise múltipla', async () => {
+  const o = await commercial()
+  await ingest(o)
+  const a = await value(`select id ${o.analysis}`)
+  await db.exec(`delete from deals where id='${o.deal}'`)
+  await asUser(o.u, async () => {
+    expect(await choices(a)).toBeNull()
+    await expect(choose(a, o.deal)).rejects.toMatchObject({ code: 'PT409' })
+  })
 })
