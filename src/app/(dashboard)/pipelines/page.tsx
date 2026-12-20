@@ -337,7 +337,7 @@ export default function PipelinesPage() {
                 </DropdownMenuItem>
               ))}
               <DropdownMenuSeparator className="bg-border" />
-              {selectedPipeline && (
+              {selectedPipeline && canEditSettings && (
                 <DropdownMenuItem
                   onClick={() => setSettingsOpen(true)}
                   className="text-popover-foreground"
@@ -449,7 +449,7 @@ export default function PipelinesPage() {
       </Dialog>
 
       {/* Pipeline Settings */}
-      {selectedPipeline && (
+      {selectedPipeline && canEditSettings && (
         <PipelineSettings
           open={settingsOpen}
           onOpenChange={setSettingsOpen}

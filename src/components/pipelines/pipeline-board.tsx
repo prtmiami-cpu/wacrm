@@ -113,7 +113,7 @@ export function PipelineBoard({
 
     const deal = deals.find((d) => d.id === dealId);
     if (!deal || deal.stage_id === targetStageId) return;
-    if (!sortedStages.some((s) => s.id === targetStageId)) return;
+    if (!sortedStages.some((s) => s.id === targetStageId && s.incoming_enabled !== false)) return;
 
     onDealMoved(dealId, targetStageId);
   }
@@ -242,7 +242,8 @@ function StageColumn({
   scores: Map<string, number>;
 }) {
   const t = useTranslations("Pipelines.board");
-  const { setNodeRef, isOver } = useDroppable({ id: stage.id });
+  const disabled = stage.kind === "incoming" && stage.incoming_enabled === false;
+  const { setNodeRef, isOver } = useDroppable({ id: stage.id, disabled });
 
   return (
     // On mobile each column is `w-[85vw]` (with a reasonable min/max)
@@ -259,7 +260,7 @@ function StageColumn({
       />
       <div className="flex items-center justify-between pt-3">
         <h3 className="truncate text-sm font-semibold text-foreground">
-          {stage.name}
+          {stage.name}{disabled && ` · ${t("inactive")}`}
         </h3>
         <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
           {deals.length}
@@ -279,7 +280,7 @@ function StageColumn({
       >
         {deals.length === 0 ? (
           <div className="flex flex-1 items-center justify-center rounded-lg border-2 border-dashed border-border py-10 text-xs text-muted-foreground">
-            {t("dropDealHere")}
+            {t(disabled ? "inactive" : "dropDealHere")}
           </div>
         ) : (
           deals.map((deal) => (
@@ -298,6 +299,7 @@ function StageColumn({
       <Button
         variant="ghost"
         size="sm"
+        disabled={disabled}
         onClick={() => onAddDeal(stage.id)}
         className="mt-3 w-full justify-start border border-dashed border-border bg-transparent text-muted-foreground hover:border-border hover:bg-muted hover:text-foreground"
       >

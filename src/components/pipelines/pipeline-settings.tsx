@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   DndContext,
   PointerSensor,
@@ -31,6 +31,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -77,8 +78,12 @@ export function PipelineSettings({
   const t = useTranslations("Pipelines.settings");
   const supabase = createClient();
 
+  // RF-KOM-002a. Só as etapas normais participam da edição e do arraste.
+  const incoming = stages.find((stage) => stage.kind === "incoming");
+  const normalStages = useMemo(() => stages.filter((stage) => stage.kind !== "incoming"), [stages]);
+  const [toggling, setToggling] = useState(false);
   const [name, setName] = useState(pipeline.name);
-  const [localStages, setLocalStages] = useState<PipelineStage[]>(stages);
+  const [localStages, setLocalStages] = useState<PipelineStage[]>(normalStages);
   const [newStageName, setNewStageName] = useState("");
   const [newStageColor, setNewStageColor] = useState(STAGE_COLORS[0]);
   const [saving, setSaving] = useState(false);
@@ -88,22 +93,20 @@ export function PipelineSettings({
 
   // Reset form state when the dialog opens or its prop inputs change
   // — legitimate prop-driven sync.
-  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (!open) {
       wasOpen.current = false;
       return;
     }
     if (wasOpen.current) {
-      setLocalStages((current) => reconcileStages(current, stages));
+      setLocalStages((current) => reconcileStages(current, normalStages));
       return;
     }
     wasOpen.current = true;
     setName(pipeline.name);
-    setLocalStages(sortByPosition(stages));
+    setLocalStages(sortByPosition(normalStages));
     setShowDeleteConfirm(false);
-  }, [open, pipeline, stages]);
-  /* eslint-enable react-hooks/set-state-in-effect */
+  }, [open, pipeline, normalStages]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -118,7 +121,31 @@ export function PipelineSettings({
     setLocalStages(arrayMove(localStages, oldIndex, newIndex));
   }
 
+  async function toggleIncoming(enabled: boolean) {
+    setToggling(true);
+    try {
+      const response = await fetch(`/api/pipelines/${pipeline.id}/incoming`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled }),
+      });
+      if (!response.ok) {
+        toast.error(t(response.status === 409 ? "incomingNeedsStage" : "toastFailedSave"));
+        return;
+      }
+      await onStagesChanged();
+    } catch {
+      toast.error(t("toastFailedSave"));
+    } finally {
+      setToggling(false);
+    }
+  }
+
   async function handleSave() {
+    if (localStages.some((stage) => stage.name.trim().toLowerCase() === "entrada")) {
+      toast.error(t("reservedIncoming"));
+      return;
+    }
     setSaving(true);
 
     const existing = await supabase
@@ -135,14 +162,14 @@ export function PipelineSettings({
     // One upsert for all stages — batches N stage writes into a single
     // round-trip. Previous implementation did N sequential UPDATEs which
     // latency-scaled linearly with stage count.
-    const stageRows = buildStageUpdateRows(localStages, existingIds);
+    const stageRows = buildStageUpdateRows(localStages, existingIds, 1);
 
     const [renameRes, stagesRes] = await Promise.all([
       supabase
         .from("pipelines")
         .update({ name: name.trim() })
         .eq("id", pipeline.id),
-      supabase.from("pipeline_stages").upsert(stageRows, { onConflict: "id" }),
+      stageRows.length ? supabase.from("pipeline_stages").upsert(stageRows, { onConflict: "id" }) : { error: null },
     ]);
 
     setSaving(false);
@@ -161,13 +188,17 @@ export function PipelineSettings({
   async function handleAddStage() {
     const trimmed = newStageName.trim();
     if (!trimmed) return;
+    if (trimmed.toLowerCase() === "entrada") {
+      toast.error(t("reservedIncoming"));
+      return;
+    }
     const { data, error } = await supabase
       .from("pipeline_stages")
       .insert({
         pipeline_id: pipeline.id,
         name: trimmed,
         color: newStageColor,
-        position: localStages.length,
+        position: Math.max(0, ...localStages.map((stage) => stage.position)) + 1,
       })
       .select()
       .single();
@@ -182,6 +213,10 @@ export function PipelineSettings({
   }
 
   async function handleRemoveStage(stageId: string) {
+    if (incoming?.incoming_enabled === false && localStages.length === 1) {
+      toast.error(t("incomingNeedsStage"));
+      return;
+    }
     // Refuse to delete if deals still reference the stage (FK would fail).
     const { count } = await supabase
       .from("deals")
@@ -271,6 +306,21 @@ export function PipelineSettings({
 
               <div className="grid gap-2">
                 <Label className="text-muted-foreground">{t("stages")}</Label>
+                {incoming && (
+                  <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
+                    <div>
+                      <Label htmlFor="incoming-enabled">{incoming.name}</Label>
+                      <p className="text-xs text-muted-foreground">{t("incomingHint")}</p>
+                    </div>
+                    <Switch
+                      id="incoming-enabled"
+                      aria-label={incoming.name}
+                      checked={incoming.incoming_enabled !== false}
+                      disabled={toggling || saving}
+                      onCheckedChange={toggleIncoming}
+                    />
+                  </div>
+                )}
                 <DndContext
                   sensors={sensors}
                   collisionDetection={closestCenter}

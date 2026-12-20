@@ -24,6 +24,7 @@ export function reconcileStages<T extends StageLike>(
 export function buildStageUpdateRows(
   local: readonly StageLike[],
   existingIds: ReadonlySet<string>,
+  firstPosition = 0,
 ): StageLike[] {
   return local
     .filter((s) => existingIds.has(s.id))
@@ -32,6 +33,6 @@ export function buildStageUpdateRows(
       pipeline_id: s.pipeline_id,
       name: s.name,
       color: s.color,
-      position: i,
+      position: firstPosition + i,
     }));
 }

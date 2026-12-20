@@ -392,6 +392,7 @@ export interface Pipeline {
 
 export interface PipelineStage {
   kind?: "normal" | "incoming";
+  incoming_enabled?: boolean;
   id: string;
   pipeline_id: string;
   name: string;

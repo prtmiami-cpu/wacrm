@@ -5,7 +5,7 @@ Onboarding guiado no primeiro acesso,onboarding,should,S02 F06,parcial,RF-KOM-02
 Caixa de entrada unificada,inbox,must,S06,sim,,WhatsApp Instagram e chat do site
 Responder com texto áudio foto e documento,inbox,must,S05 S06,sim,,Áudio gravado no navegador
 Marcar conversas não respondidas,inbox,must,S06,sim,,Contador e filtro
-Lead criado sozinho na primeira mensagem,funil,must,F01,parcial,RF-KOM-001 RF-KOM-002,Primeira mensagem cria negócio em Entrada ou reutiliza o aberto. Cartão permite aceitar ou recusar sem perder a conversa. Visibilidade e vínculo manual pendentes.
+Lead criado sozinho na primeira mensagem,funil,must,F01,parcial,RF-KOM-001 RF-KOM-001b RF-KOM-002 RF-KOM-002a,Entrada protegida e desativável por funil. Novos negócios vão à primeira etapa normal quando desativada. Negócios abertos são reutilizados. Cartão permite aceitar ou recusar sem perder a conversa. Visibilidade e vínculo manual pendentes.
 Funil em quadro com arrastar e soltar,funil,must,S03,sim,,pipeline-board
 Etapas personalizáveis Ganho e Perdido com motivo,funil,must,S03 S17,sim,,Motivo de perda na 071
 Campo obrigatório ao mudar de etapa,funil,should,F02,nao,RF-KOM-014,Não existe regra por etapa

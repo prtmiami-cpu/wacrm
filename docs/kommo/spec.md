@@ -191,6 +191,10 @@ Cada fase é um PR (ou uma sequência curta) e só começa depois do merge da an
 
 **Estado de RF-KOM-001.** A migration 089 resolve o negócio na primeira mensagem de WhatsApp, Instagram ou webchat. O canal usa `incoming_pipeline_id` ou o primeiro funil da conta, inicializado se necessário. Evidências em `src/lib/deals/incoming.test.ts` (RF-KOM-001-T01 a T13) e `supabase/ci/incoming-concurrency.sh`. A visibilidade pendente segue fora deste recorte.
 
+**RF-KOM-002a e encaminhamento RF-KOM-001b.** Dado um funil, quando um administrador enviar `PATCH /api/pipelines/[id]/incoming` com `{"enabled":false}`, então manter a Entrada na posição zero e seus cartões disponíveis para decisão. Dada a Entrada desativada, quando chegar uma primeira mensagem elegível sem negócio aberto, então criar o negócio na primeira etapa normal por posição e ID, com contato visível. Quando o administrador reativar com `{"enabled":true}`, então reutilizar a mesma etapa e encaminhar apenas novos ingressos para ela. A chave altera o estado imediatamente. Sem etapa normal, recusar a desativação com 409 e impedir a remoção do último destino enquanto desativada. Em ambos os estados, impedir renomear, excluir, duplicar, trocar de funil ou reordenar a Entrada, inclusive por SQL. A exclusão do funil inteiro mantém a cascata existente.
+
+**Verificação do RF-KOM-002a.** A migration 091 usa `pipeline_stages.incoming_enabled` na própria Entrada. Em `src/lib/deals/incoming.test.ts`, T01 cobre a proteção nos dois estados e a atualização de funil existente, T02 verifica permissões, T03 valida o destino e a visibilidade nos três canais, T04 confere identidade e posição, T05 preserva os cartões e T06 cobre isolamento e ausência de destino. Os testes de `pipeline-settings` e `pipeline-board` verificam os controles disponíveis.
+
 **Recorte autorizado RF-KOM-002.** Dado um negócio aberto em Entrada, quando um agente da conta enviar `{"action":"accept"}` pelo cartão ou pela API, então retornar 200 com o mesmo negócio na primeira etapa normal do funil, preservando vínculos e histórico. Para `reject`, excluir apenas o negócio e retornar 204. Dadas duas decisões concorrentes, uma decisão repetida ou um negócio fora da Entrada, quando o estado já não permitir a ação, então retornar 409. Outra conta recebe 404 e viewer recebe 403. Sem etapa normal, manter o negócio e retornar 409. Registrar a decisão por conta e negócio mesmo após a exclusão. RF-KOM-002a a 002e, 008 e 014 ficam fora deste recorte.
 
 **Atomicidade (RF-KOM-001/002).** Dada a primeira mensagem de WhatsApp, Instagram ou webchat, quando a gravação falhar, então reverter contato, conversa, mensagem e negócio novos, sem alterar registros anteriores. A abertura do widget reserva apenas a sessão. Eventos externos só saem após a confirmação do banco.
@@ -232,6 +236,8 @@ Em cada fase, usuário admin da conta A e da conta B: B tenta listar, ler, criar
 | Recusar na Entrada | Exclui o negócio e mantém contato e conversa, como o Kommo (decidido pela regra de réplica fiel). |
 | Funil de entrada | Usar o configurado ou o primeiro da conta. Se não houver funil, inicializar o padrão. |
 | Entrada desativada | Encaminhar novos negócios à primeira etapa normal, com contato visível. |
+| RF-KOM-002a — desativação sem destino | Se o funil não tiver etapa normal, impedir a desativação da Entrada e retornar HTTP 409. Aprovação explícita do responsável pelo produto em 20/12/2026, conforme SDD-16 do `AGENTS.md`. |
+| RF-KOM-002a — preservação do último destino | Enquanto a Entrada estiver desativada, impedir a exclusão da última etapa normal do funil. Aprovação explícita do responsável pelo produto em 20/12/2026, conforme SDD-16 do `AGENTS.md`. |
 | Vários negócios abertos | Apresentar os candidatos para seleção manual. |
 | Retorno após recusa | Só a primeira mensagem elegível após cada recusa permite nova análise. |
 | Contatos distintos | Exigir confirmação explícita e preservar ambas as identidades. |

@@ -840,6 +840,7 @@
       }
     },
     "board": {
+      "inactive": "Disabled",
       "dropDealHere": "Drop a deal here",
       "addDeal": "Add Deal"
     },
@@ -927,6 +928,9 @@
       "changeColor": "Change color",
       "toastFailedSave": "Failed to save pipeline",
       "toastSaved": "Pipeline saved",
+      "incomingHint": "Changes apply immediately. When disabled, new leads go to the first regular stage. Pending cards stay here.",
+      "incomingNeedsStage": "Keep at least one regular stage for new leads.",
+      "reservedIncoming": "Entrada is reserved for the system stage.",
       "toastFailedAddStage": "Failed to add stage",
       "toastMoveOrDeleteDeals": "Move or delete deals in this stage first",
       "toastFailedDeleteStage": "Failed to delete stage",

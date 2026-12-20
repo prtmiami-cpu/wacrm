@@ -840,6 +840,7 @@
       }
     },
     "board": {
+      "inactive": "비활성",
       "dropDealHere": "여기에 딜을 놓으세요",
       "addDeal": "딜 추가"
     },
@@ -927,6 +928,9 @@
       "changeColor": "색상 변경",
       "toastFailedSave": "파이프라인을 저장하지 못했습니다",
       "toastSaved": "파이프라인이 저장되었습니다",
+      "incomingHint": "변경 사항은 즉시 적용됩니다. 비활성화하면 새 리드는 첫 번째 일반 단계로 이동하며 대기 중인 카드는 여기에 남습니다.",
+      "incomingNeedsStage": "새 리드를 받을 일반 단계가 하나 이상 필요합니다.",
+      "reservedIncoming": "Entrada는 시스템 단계에 예약된 이름입니다.",
       "toastFailedAddStage": "단계를 추가하지 못했습니다",
       "toastMoveOrDeleteDeals": "먼저 이 단계의 딜을 이동하거나 삭제하세요",
       "toastFailedDeleteStage": "단계를 삭제하지 못했습니다",
