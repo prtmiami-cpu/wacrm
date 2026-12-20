@@ -13,7 +13,7 @@ for _ in {1..60}; do
   sleep 1
 done
 { echo 'set client_min_messages=warning;'; cat supabase/ci/incoming-fixture.sql
-  for migration in supabase/migrations/0[0-8][0-9]_*.sql supabase/migrations/090_*.sql; do cat "$migration"; echo; done
+  for migration in supabase/migrations/0[0-8][0-9]_*.sql supabase/migrations/09[01]_*.sql; do cat "$migration"; echo; done
 } | query >/dev/null
 
 user_id=$(query -c "insert into auth.users(email) values('inbound@example.invalid') returning id")

@@ -840,6 +840,7 @@
       }
     },
     "board": {
+      "inactive": "Desativada",
       "dropDealHere": "Solte um negócio aqui",
       "addDeal": "Adicionar negócio"
     },
@@ -927,6 +928,9 @@
       "changeColor": "Mudar cor",
       "toastFailedSave": "Falha ao salvar o pipeline",
       "toastSaved": "Pipeline salvo",
+      "incomingHint": "A alteração é imediata. Ao desativar, novos leads vão para a primeira etapa normal. Os cartões pendentes ficam aqui.",
+      "incomingNeedsStage": "Mantenha ao menos uma etapa normal para receber novos leads.",
+      "reservedIncoming": "O nome Entrada é reservado para a etapa do sistema.",
       "toastFailedAddStage": "Falha ao adicionar a etapa",
       "toastMoveOrDeleteDeals": "Mova ou exclua os negócios desta etapa primeiro",
       "toastFailedDeleteStage": "Falha ao excluir a etapa",

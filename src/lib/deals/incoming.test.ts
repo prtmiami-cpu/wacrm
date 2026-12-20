@@ -4,6 +4,7 @@ import { vector } from '@electric-sql/pglite-pgvector'
 import { readFileSync, readdirSync } from 'node:fs'
 import { afterAll, beforeAll, expect, test, vi } from 'vitest'
 
+import { PATCH } from '@/app/api/pipelines/[id]/incoming/route'
 import { POST } from '@/app/api/deals/[id]/incoming/route'
 import { createClient } from '@/lib/supabase/server'
 
@@ -12,6 +13,7 @@ const id = () => crypto.randomUUID()
 const value = async (sql: string) =>
   Object.values((await db.query<Record<string, string>>(sql)).rows[0])[0]
 
+let legacyStage: string
 beforeAll(async () => {
   await db.exec(readFileSync('supabase/ci/incoming-fixture.sql', 'utf8'))
   const dir = 'supabase/migrations/'
@@ -20,6 +22,13 @@ beforeAll(async () => {
     .sort()) {
     await db.exec(readFileSync(dir + file, 'utf8'))
   }
+  const old = await account()
+  const p = await pipeline(old.a, old.u)
+  legacyStage = await value(
+    `update pipeline_stages set position=3, name='Alterada' where pipeline_id='${p}' returning id`
+  )
+  await db.exec(`insert into pipeline_stages(pipeline_id,name,position) values ('${p}','Normal',0)`)
+  await db.exec(readFileSync(dir + '091_protect_incoming_stage.sql', 'utf8'))
 }, 90000)
 afterAll(async () => {
   await db.close()
@@ -248,7 +257,7 @@ async function pending() {
   return { ...owner, deal }
 }
 
-async function decide({ a, u }: Owner, deal: string, action: string) {
+async function sessionFor({ a, u }: Owner) {
   const role = await value(`select account_role from profiles where user_id='${u}'`)
   vi.mocked(createClient).mockResolvedValue({
     auth: { getUser: async () => ({ data: { user: { id: u } } }) },
@@ -262,14 +271,21 @@ async function decide({ a, u }: Owner, deal: string, action: string) {
       }),
     }),
     rpc: async (fn: string, args: Record<string, string>) => {
-      expect(fn).toBe('decide_incoming')
+      expect(['decide_incoming', 'set_incoming_enabled']).toContain(fn)
       await db.exec(`set request.jwt.claim.sub='${u}'; set role authenticated`)
       try {
-        const { rows } = await db.query<{result: unknown}>('select decide_incoming($1,$2,$3) as result', [
-          args.p_account,
-          args.p_deal,
-          args.p_action,
-        ])
+        const { rows } =
+          fn === 'set_incoming_enabled'
+            ? await db.query<{ result: unknown }>('select set_incoming_enabled($1,$2,$3) as result', [
+                args.p_account,
+                args.p_pipeline,
+                args.p_enabled,
+              ])
+            : await db.query<{ result: unknown }>('select decide_incoming($1,$2,$3) as result', [
+                args.p_account,
+                args.p_deal,
+                args.p_action,
+              ])
         return { data: rows[0].result }
       } catch (error) {
         return { error }
@@ -278,6 +294,10 @@ async function decide({ a, u }: Owner, deal: string, action: string) {
       }
     },
   } as unknown as Awaited<ReturnType<typeof createClient>>)
+}
+
+async function decide(owner: Owner, deal: string, action: string) {
+  await sessionFor(owner)
   return POST(
     new Request('http://localhost/api/deals/' + deal + '/incoming', {
       method: 'POST',
@@ -291,7 +311,9 @@ test('RF-KOM-002-T01 agente aceita no mesmo funil preservando ID, contato, conve
   const o = await pending()
   await db.exec(`update profiles set account_role='agent' where user_id='${o.u}'`)
   const original = (
-    await db.query<Record<string,string>>(`select id,pipeline_id,contact_id,conversation_id from deals where id='${o.deal}'`)
+    await db.query<Record<string, string>>(
+      `select id,pipeline_id,contact_id,conversation_id from deals where id='${o.deal}'`
+    )
   ).rows[0]
   const target = await value(
     `select id from pipeline_stages where pipeline_id='${original.pipeline_id}' and kind='normal' order by position,id limit 1`
@@ -329,7 +351,10 @@ test('RF-KOM-002-T04 fora da Entrada ou sem etapa normal retorna 409 sem excluir
   )
   expect((await decide(o, o.deal, 'accept')).status).toBe(409)
   await db.exec(
-    `update pipeline_stages set kind='normal' where id=(select stage_id from deals where id='${o.deal}')`
+    `with destination as (
+      insert into pipeline_stages(pipeline_id,name)
+        select pipeline_id,'Normal' from deals where id='${o.deal}' returning id
+    ) update deals set stage_id=destination.id from destination where deals.id='${o.deal}'`
   )
   expect((await decide(o, o.deal, 'reject')).status).toBe(409)
   expect(await value(`select count(*) from deals where id='${o.deal}'`)).toBe(1)
@@ -447,4 +472,189 @@ test('RF-KOM-002-T10 reentrega idempotente, resposta e origem preservadas', asyn
     await value(`select referral_source->>'source_type' from contacts where account_id='${o.a}'`)
   ).toBe('post')
   expect(await value(`select count(*) from deals where account_id='${o.a}'`)).toBe(1)
+})
+
+async function toggle(owner: Owner, pipelineId: string, enabled: unknown) {
+  await sessionFor(owner)
+  return PATCH(
+    new Request('http://localhost/api/pipelines/' + pipelineId + '/incoming', {
+      method: 'PATCH',
+      body: JSON.stringify({ enabled, account_id: id() }),
+    }),
+    { params: Promise.resolve({ id: pipelineId }) }
+  )
+}
+
+async function configured() {
+  const owner = await account()
+  const p = await value(`select ensure_first_pipeline('${owner.a}')`)
+  const entry = await value(
+    `select id from pipeline_stages where pipeline_id='${p}' and kind='incoming'`
+  )
+  return { ...owner, p, entry }
+}
+
+async function asUser(user: string, run: () => Promise<void>) {
+  await db.exec(`set request.jwt.claim.sub='${user}'; set role authenticated`)
+  try {
+    await run()
+  } finally {
+    await db.exec('reset role; reset request.jwt.claim.sub')
+  }
+}
+
+test('RF-KOM-002a-T01 protege a Entrada ativa e inativa, inclusive em funil anterior à 091', async () => {
+  expect(
+    await value(`select count(*) from pipeline_stages where id='${legacyStage}'
+    and kind='incoming' and name='Entrada' and position=0 and incoming_enabled`)
+  ).toBe(1)
+  const o = await configured()
+  for (const enabled of [true, false]) {
+    expect((await toggle(o, o.p, enabled)).status).toBe(200)
+    await asUser(o.u, async () => {
+      for (const change of [
+        "name='Outro'",
+        'position=2',
+        "kind='normal',position=1",
+        'id=gen_random_uuid()',
+      ]) {
+        await expect(
+          db.exec(`update pipeline_stages set ${change} where id='${o.entry}'`)
+        ).rejects.toMatchObject({ code: '23514' })
+      }
+      await expect(db.exec(`delete from pipeline_stages where id='${o.entry}'`)).rejects.toMatchObject({
+        code: '23514',
+      })
+      await expect(
+        db.exec(`insert into pipeline_stages(pipeline_id,name,position,kind)
+        values ('${o.p}','Entrada',0,'incoming')`)
+      ).rejects.toMatchObject({ code: '23505' })
+      await expect(
+        db.exec(`insert into pipeline_stages(pipeline_id,name) values ('${o.p}',' entrada ')`)
+      ).rejects.toMatchObject({ code: '23514' })
+      await expect(
+        db.exec(`update pipeline_stages set position=0 where pipeline_id='${o.p}' and kind='normal'`)
+      ).rejects.toMatchObject({ code: '23514' })
+    })
+  }
+})
+
+test('RF-KOM-002a-T02 apenas administrador ou proprietário pode alternar via PATCH e SQL', async () => {
+  const o = await configured()
+  expect((await toggle(o, o.p, 'false')).status).toBe(422)
+  for (const role of ['viewer', 'agent', 'admin']) {
+    await db.exec(`update profiles set account_role='${role}' where user_id='${o.u}'`)
+    const res = await toggle(o, o.p, false)
+    if (role === 'admin') {
+      expect(res.status).toBe(200)
+      expect(await res.json()).toMatchObject({ id: o.entry, enabled: false, position: 0 })
+    } else {
+      expect(res.status).toBe(403)
+      await asUser(o.u, async () => {
+        await expect(
+          value(`select set_incoming_enabled('${o.a}','${o.p}',false)`)
+        ).rejects.toMatchObject({ code: '42501' })
+        expect(
+          (
+            await db.query(
+              `update pipeline_stages set incoming_enabled=false where id='${o.entry}' returning id`
+            )
+          ).rows
+        ).toHaveLength(0)
+      })
+    }
+  }
+  await db.exec(
+    `update accounts set plan_status='trialing',trial_ends_at=now()-interval '1 day' where id='${o.a}'`
+  )
+  expect((await toggle(o, o.p, true)).status).toBe(403)
+})
+
+test('RF-KOM-002a-T03 RF-KOM-001b nos três canais com contato visível e evento só na etapa normal', async () => {
+  const o = await configured()
+  const target = await value(`select id from pipeline_stages where pipeline_id='${o.p}' and position=1`)
+  expect((await toggle(o, o.p, false)).status).toBe(200)
+  await ingest(o)
+  await ingest(o, 'instagram', { instagram_user_id: 'ig-test', name: 'Ana' })
+  const site = id(),
+    session = id()
+  await db.exec(`insert into site_channels(id,account_id,name,public_key) values('${site}','${o.a}','Loja','${id()}');
+    insert into webchat_sessions(id,account_id,site_channel_id,token_hash,visitor_name)
+    values('${session}','${o.a}','${site}','${id()}','Lia')`)
+  await ingest(o, 'webchat', { session_id: session, site_id: site }, 'webchat_' + session + '_first')
+  await asUser(o.u, async () => {
+    expect(
+      await value(`select count(distinct c.id) from contacts c join deals d on d.contact_id=c.id
+      where c.account_id='${o.a}' and d.pipeline_id='${o.p}' and d.stage_id='${target}'`)
+    ).toBe(3)
+  })
+  expect(
+    await value(
+      `select count(*) from deal_stage_events where account_id='${o.a}' and stage_id='${target}'`
+    )
+  ).toBe(3)
+  expect(
+    await value(
+      `select count(*) from deal_stage_events where account_id='${o.a}' and stage_id='${o.entry}'`
+    )
+  ).toBe(0)
+})
+
+test('RF-KOM-002a-T04 reativação conserva ID e posição zero e só recebe novos leads', async () => {
+  const o = await configured()
+  expect((await toggle(o, o.p, false)).status).toBe(200)
+  await ingest(o)
+  const response = await toggle(o, o.p, true)
+  expect(await response.json()).toMatchObject({ id: o.entry, enabled: true, position: 0 })
+  await ingest(o, 'whatsapp', { name: 'Novo', phone: '55588' }, 'new')
+  expect(
+    await value(
+      `select phone from contacts c join deals d on c.id=d.contact_id where d.stage_id='${o.entry}'`
+    )
+  ).toBe('55588')
+  expect(
+    await value(`select count(*) from deals where pipeline_id='${o.p}' and stage_id<>'${o.entry}'`)
+  ).toBe(1)
+})
+
+test('RF-KOM-002a-T05 desativação mantém cartão pendente, histórico e decisão disponíveis', async () => {
+  const o = await configured()
+  await ingest(o)
+  const snapshot = () => value(`select to_jsonb(d)::text from deals d where stage_id='${o.entry}'`)
+  const before = await snapshot()
+  expect((await toggle(o, o.p, false)).status).toBe(200)
+  expect(await snapshot()).toBe(before)
+  expect(
+    await value(`select count(*) from messages m join deals d on d.conversation_id=m.conversation_id
+    where d.stage_id='${o.entry}'`)
+  ).toBe(1)
+  expect((await decide(o, JSON.parse(before).id, 'accept')).status).toBe(200)
+})
+
+test('RF-KOM-002a-T06 isola contas e exige destino normal ao desativar', async () => {
+  const o = await configured(),
+    b = await configured()
+  expect((await toggle(b, o.p, false)).status).toBe(404)
+  await asUser(b.u, async () => {
+    expect((await db.query(`select * from pipeline_stages where id='${o.entry}'`)).rows).toHaveLength(0)
+    await expect(value(`select set_incoming_enabled('${o.a}','${o.p}',false)`)).rejects.toMatchObject({
+      code: '42501',
+    })
+    expect(
+      (
+        await db.query(
+          `update pipeline_stages set incoming_enabled=false where id='${o.entry}' returning id`
+        )
+      ).rows
+    ).toHaveLength(0)
+  })
+  expect(await value(`select incoming_enabled from pipeline_stages where id='${o.entry}'`)).toBe(true)
+  const empty = await pipeline(o.a, o.u)
+  expect((await toggle(o, empty, false)).status).toBe(409)
+  expect((await toggle(o, o.p, false)).status).toBe(200)
+  await expect(
+    db.exec(`delete from pipeline_stages where pipeline_id='${o.p}' and kind='normal'`)
+  ).rejects.toMatchObject({ code: '23514' })
+  await db.exec(`delete from pipelines where id='${o.p}'`)
+  expect(await value(`select count(*) from pipeline_stages where pipeline_id='${o.p}'`)).toBe(0)
 })
