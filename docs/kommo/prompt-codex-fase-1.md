@@ -1,6 +1,6 @@
 # Prompt para o Codex — Paridade Kommo, Fase 1
 
-Usar somente depois que o Rogerio aprovar `docs/kommo/spec.md` por escrito. Copiar o bloco abaixo inteiro.
+Spec aprovada em 20/12/2026. Copiar o bloco abaixo inteiro.
 
 ```text
 Você vai trabalhar no repositório github.com/prtmiami-cpu/wacrm (Next.js 16 App Router + TypeScript, Supabase com RLS por account_id, Vercel Pro, no ar em https://replika-crm.vercel.app). A tarefa é IMPLEMENTAR a Fase 1 da especificação aprovada docs/kommo/spec.md: requisitos RF-KOM-001 a RF-KOM-011. Nada além disso.

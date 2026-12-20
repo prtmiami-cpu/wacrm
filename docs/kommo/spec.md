@@ -1,6 +1,6 @@
 # Replika CRM v2 — paridade com o Kommo (SDD)
 
-Especificação para fechar todas as lacunas entre o Replika (este repositório) e o Kommo. A [especificação v2](../spec-v2.md) e a do [módulo de Marketing](../marketing/spec.md) continuam vigentes. Mudança de escopo muda este documento primeiro. **Nenhum código de produção antes da aprovação escrita do responsável pelo produto.**
+Especificação para fechar todas as lacunas entre o Replika (este repositório) e o Kommo. A [especificação v2](../spec-v2.md) e a do [módulo de Marketing](../marketing/spec.md) continuam vigentes. Mudança de escopo muda este documento primeiro. **Aprovada pelo responsável pelo produto em 20/12/2026.** Cada fase começa depois do merge da anterior.
 
 Regra do projeto: réplica fiel ao original; melhorias só depois da paridade. Marca, nome, logo e textos do Kommo não são copiados (recon, "Fora do escopo").
 
@@ -190,11 +190,11 @@ Cada fase é um PR (ou uma sequência curta) e só começa depois do merge da an
 
 Em cada fase, usuário admin da conta A e da conta B: B tenta listar, ler, criar, alterar, excluir e referenciar cada objeto novo de A por SQL sob RLS e por HTTP; espera zero linhas ou recusa. Repetir com viewer, agent e conta somente leitura. A RPC da 085 preserva uma conta que só tenha registros novos.
 
-## Decisões para o responsável pelo produto
+## Decisões registradas
 
-| Tema | Proposta (fiel ao original) |
+| Tema | Decisão (fiel ao original) |
 |---|---|
-| Recusar na Entrada | Exclui o negócio e mantém contato e conversa, como o Kommo. |
+| Recusar na Entrada | Exclui o negócio e mantém contato e conversa, como o Kommo (decidido pela regra de réplica fiel). |
 | Funil de entrada | Por canal; sem escolha, o primeiro funil da conta. |
 | Ação de e-mail | Entra na spec, mas fica desligada até o Marketing liberar o envio. |
 | Ordem | Fase 1 primeiro, por ser o ciclo de vender pelo WhatsApp. |
@@ -203,4 +203,4 @@ Em cada fase, usuário admin da conta A e da conta B: B tenta listar, ler, criar
 
 Ficam fora: sugestões da IA além do que o Kommo faz, previsão de vendas, app nativo. Cada uma exige nova revisão SDD.
 
-Aguardar aprovação escrita do responsável pelo produto antes da fase 1.
+Aprovada em 20/12/2026. Fase 1 liberada; fases 2 e 3 seguem a ordem acima.
