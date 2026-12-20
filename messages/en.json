@@ -364,6 +364,7 @@
       }
     },
     "messageThread": {
+      "duplicateDeal": "Existing deal: {title}",
       "backToConversations": "Back to conversations",
       "hideContactPanel": "Hide contact panel",
       "showContactPanel": "Show contact panel",
