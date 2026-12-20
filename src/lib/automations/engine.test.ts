@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
     owned: null as { id: string } | null,
     ownedCustomField: null as { id: string } | null,
     /** Row the account-scoped `conversations` lookup resolves. */
+    createdForMessage: null as string | null,
     ownedConversation: null as { id: string } | null,
     automations: [] as Record<string, unknown>[],
     steps: [] as Record<string, unknown>[],
@@ -89,6 +90,10 @@ vi.mock("./admin-client", () => {
       }
       // ownership guard / condition read
       return { data: state.owned, error: null };
+    }
+    if (table === "deals" && type === "select") {
+      const hit = ops.filters.some(([, k, v]) => k === "inbound_message_id" && v === state.createdForMessage);
+      return { data: hit ? { id: "existing" } : null, error: null };
     }
     if (table === "conversations") {
       return { data: state.ownedConversation, error: null };
@@ -196,6 +201,7 @@ const ACCOUNT = "acct-1";
 beforeEach(() => {
   h.state.owned = null;
   h.state.ownedCustomField = null;
+  h.state.createdForMessage = null;
   h.state.ownedConversation = null;
   h.state.automations = [];
   h.state.steps = [];
@@ -266,6 +272,28 @@ describe("runAutomationsForTrigger — tenant isolation", () => {
     expect(h.state.fromCalls).toContain("conversations");
     expect(h.state.fromCalls).not.toContain("automations");
     expect(h.state.updateCalls).toHaveLength(0);
+  });
+
+  it("RF-KOM-001-T04 skips create_deal only for the auto-created event", async () => {
+    h.state.owned = { id: "c1" };
+    h.state.createdForMessage = "first";
+    h.state.automations = [automationWithUpdateStep()];
+    h.state.steps = [{
+      ...updateStep(), step_type: "create_deal",
+      step_config: { pipeline_id: "p", stage_id: "s", title: "Order" },
+    }];
+    for (const inbound_message_id of ["first", "later"]) {
+      h.state.fromCalls = [];
+      await runAutomationsForTrigger({
+        accountId: ACCOUNT,
+        triggerType: "new_message_received",
+        contactId: "c1",
+        context: { inbound_message_id },
+      });
+      expect(h.state.fromCalls.filter((t) => t === "deals")).toHaveLength(
+        inbound_message_id === "first" ? 1 : 2,
+      );
+    }
   });
 
   it("proceeds when the conversation belongs to the account", async () => {

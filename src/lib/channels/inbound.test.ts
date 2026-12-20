@@ -32,7 +32,7 @@ describe('ingestInboundChannelMessage', () => {
     expect(res).toMatchObject({ inserted: true, conversationCreated: true })
     expect(db.tables.conversations).toHaveLength(1)
     expect(db.tables.conversations[0]).toMatchObject({ channel: 'instagram', account_id: A, unread_count: 1 })
-    expect(db.tables.messages[0]).toMatchObject({ sender_type: 'customer', content_text: 'Olá', message_id: 'mid.1' })
+    expect(db.tables.messages[0]).toMatchObject({ sender_type: 'customer', inbound_channel: 'instagram', content_text: 'Olá', message_id: 'mid.1' })
     expect(events.map((e) => e.event)).toEqual(['conversation.created', 'message.received'])
   })
 
@@ -67,6 +67,7 @@ describe('ingestInboundChannelMessage', () => {
       externalMessageId: 'form_1',
       text: 'Quero orçamento',
     })
+    expect(db.tables.messages[0].inbound_channel).toBeNull()
     expect(res?.conversationId).toBe('conv-wa')
     expect(db.tables.conversations).toHaveLength(1)
     expect(db.tables.conversations[0].status).toBe('open')

@@ -742,6 +742,7 @@ async function processMessage(
       {
         conversation_id: conversation.id,
         sender_type: 'customer',
+        inbound_channel: 'whatsapp',
         content_type: contentType,
         content_text: contentText,
         media_url: mediaUrl,
@@ -887,6 +888,7 @@ async function processMessage(
         contactId: contactRecord.id,
         context: {
           message_text: inboundText,
+          inbound_message_id: insertedRows[0].id,
           conversation_id: conversation.id,
           interactive_reply_id: interactiveReplyId ?? undefined,
         },
@@ -935,6 +937,7 @@ async function processMessage(
       contactId: contactRecord.id,
       context: {
         message_text: inboundText,
+        inbound_message_id: insertedRows[0].id,
         conversation_id: conversation.id,
         // Only set on interactive taps; drives the interactive_reply
         // trigger's exact-id match.

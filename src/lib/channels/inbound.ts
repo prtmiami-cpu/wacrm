@@ -128,6 +128,7 @@ export async function ingestInboundChannelMessage(
       {
         conversation_id: conversation.id,
         sender_type: 'customer',
+        inbound_channel: input.channel === 'form' ? null : input.channel,
         content_type: contentType,
         content_text: input.text,
         media_url: input.mediaUrl ?? null,
