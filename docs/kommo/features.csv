@@ -1,0 +1,50 @@
+feature,area,priority,recon,wacrm,rf,notes
+Cadastro e login com e-mail ou Google,onboarding,must,S01,sim,,Login e cadastro com Google e teste de 14 dias
+Conectar WhatsApp oficial,canais,must,S18 F06,sim,,Cloud API em /api/whatsapp/*
+Onboarding guiado no primeiro acesso,onboarding,should,S02 F06,parcial,RF-KOM-025,Só há checklist no painel
+Caixa de entrada unificada,inbox,must,S06,sim,,WhatsApp Instagram e chat do site
+Responder com texto áudio foto e documento,inbox,must,S05 S06,sim,,Áudio gravado no navegador
+Marcar conversas não respondidas,inbox,must,S06,sim,,Contador e filtro
+Lead criado sozinho na primeira mensagem,funil,must,F01,parcial,RF-KOM-001 RF-KOM-002,Cria contato e conversa mas não o negócio na etapa Entrada
+Funil em quadro com arrastar e soltar,funil,must,S03,sim,,pipeline-board
+Etapas personalizáveis Ganho e Perdido com motivo,funil,must,S03 S17,sim,,Motivo de perda na 071
+Campo obrigatório ao mudar de etapa,funil,should,F02,nao,RF-KOM-014,Não existe regra por etapa
+Ficha do lead com campos histórico e chat juntos,leads,must,S05,parcial,RF-KOM-017,Telas separadas da conversa
+Contatos,contatos,must,S07 S08,sim,,Lista ficha e negócios ligados
+Empresas,contatos,must,S07 S08,nao,RF-KOM-015,Só um texto company no contato
+Vários contatos por negócio,leads,should,modelo LeadContato,nao,RF-KOM-016,deals.contact_id é único (revisão 20/12)
+Tarefas com prazo e responsável,tarefas,must,S09,sim,,Tela de tarefas e tarefas no negócio
+Tipo e resultado da tarefa,tarefas,should,S09 modelo Tarefa,parcial,RF-KOM-018,Tarefa sem tipo e sem resultado ao concluir (revisão 20/12)
+Indicador de tarefa no cartão,funil,should,componente Cartão de lead,nao,RF-KOM-019,Cartão não mostra tarefa atrasada nem falta de tarefa (revisão 20/12)
+Calendário de tarefas,tarefas,could,S09,sim,,Visão semanal
+Notas internas,leads,must,S05,sim,,Ficha e conversa
+Usuários e permissões,equipe,must,S16,sim,,owner admin agent viewer também na API
+Distribuição de leads em rodízio,equipe,must,F01,parcial,RF-KOM-008,O modo round_robin sempre escolhe o primeiro membro (engine.ts) e não atribui o negócio
+Agente de IA que responde e qualifica,ia,must,S12 F04,parcial,RF-KOM-009 RF-KOM-010 RF-KOM-011,Responde e passa para humano; não preenche campo nem move etapa nem cria tarefa
+Copiloto de IA,ia,should,S05,sim,,Rascunho e resumo
+Multiempresa,plataforma,must,,sim,,RLS por account_id
+Assinatura Pix e cartão,plataforma,must,S22,sim,,Asaas
+Lista de leads com filtros e ações em massa,funil,should,S04,parcial,RF-KOM-020,Negócios só em quadro
+Campos personalizados e etiquetas,config,should,S17 componente Campo,parcial,RF-KOM-012 RF-KOM-013,Campo só do tipo texto e só no contato (revisão 20/12)
+Gatilhos por etapa (Funil Digital),automacao,should,S10 F03 fonte 5,parcial,RF-KOM-003 a RF-KOM-007 RF-KOM-028,Faltam tarefa mudar etapa responsável robô e-mail e aplicar aos que já estão na etapa
+Salesbot em blocos,automacao,should,S11,sim,,Editor de fluxos
+Respostas rápidas e modelos aprovados,inbox,should,S19,sim,,Sincroniza modelos da Meta
+Transmissão em massa por segmento,marketing,should,S13 F05,parcial,RF-KOM-024,Público por etiqueta campo ou CSV; falta por etapa do funil (revisão 20/12)
+Painel com números do dia,insights,should,S14,sim,,Inclui mediana de resposta
+Relatório ganho e perdido por vendedor,insights,should,S15,parcial,RF-KOM-021 RF-KOM-022,Falta por vendedor e motivos de perda
+Metas de vendas,insights,should,S15,nao,RF-KOM-023,Não existem metas
+Importar contatos por CSV,contatos,should,S07,sim,,Com deduplicação
+Instagram Direct,canais,should,S18,sim,,Webhook e envio
+Notificações em tempo real,plataforma,should,,sim,,App e navegador
+Formulário web que cria lead,captação,could,S20,sim,,Canal do site
+Botão de chat para o site,captação,could,S20,sim,,widget.js
+Vários funis,funil,could,S03,sim,,Seleção de funil
+Chat interno da equipe,equipe,could,S21,sim,,team-chat
+Pontuação de leads,ia,could,,sim,,lead-score.ts
+Webhooks e API,integracoes,could,,sim,,API v1 webhooks MCP
+Agendamento online,agenda,could,,nao,RF-KOM-027,Sem página pública de horários
+App mobile (PWA),mobile,could,,nao,RF-KOM-026,Sem manifest nem service worker
+Marketplace de integrações de parceiros,integracoes,could,fora do escopo,skip,,Rede de parceiros deles
+Marca nome e textos do Kommo,marca,must,fora do escopo,skip,,Marca própria
+Telefonia VoIP nativa,canais,could,fora do escopo,skip,,Depende de parceiros
+Faturamento Bling e anúncios,integracoes,could,fora do escopo,skip,,Fora do ciclo principal
