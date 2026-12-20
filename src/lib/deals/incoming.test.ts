@@ -2,7 +2,10 @@ import { PGlite } from '@electric-sql/pglite'
 import { uuid_ossp } from '@electric-sql/pglite/contrib/uuid_ossp'
 import { vector } from '@electric-sql/pglite-pgvector'
 import { readFileSync, readdirSync } from 'node:fs'
-import { afterAll, beforeAll, expect, test } from 'vitest'
+import { afterAll, beforeAll, expect, test, vi } from 'vitest'
+
+import { POST } from '@/app/api/deals/[id]/incoming/route'
+import { createClient } from '@/lib/supabase/server'
 
 const db = new PGlite({ extensions: { uuid_ossp, vector } })
 const id = () => crypto.randomUUID()
@@ -13,7 +16,7 @@ beforeAll(async () => {
   await db.exec(readFileSync('supabase/ci/incoming-fixture.sql', 'utf8'))
   const dir = 'supabase/migrations/'
   for (const file of readdirSync(dir)
-    .filter((n) => n.endsWith('.sql') && Number(n.slice(0, 3)) <= 89)
+    .filter((n) => n.endsWith('.sql') && Number(n.slice(0, 3)) <= 90)
     .sort()) {
     await db.exec(readFileSync(dir + file, 'utf8'))
   }
@@ -70,9 +73,7 @@ test('RF-KOM-001-T02 reutiliza contato cadastrado e não reabre negócio perdido
     select '${owner.u}','${owner.a}','${p}',id,'${c}','Anterior','lost' from pipeline_stages where pipeline_id='${p}'`)
   await send('wa2')
   expect(await count()).toBe(2)
-  expect(await value(`select count(*) from deals where contact_id='${c}' and status='open'`)).toBe(
-    1
-  )
+  expect(await value(`select count(*) from deals where contact_id='${c}' and status='open'`)).toBe(1)
   expect(await value(`select count(*) from contacts where account_id='${owner.a}'`)).toBe(1)
 })
 
@@ -120,9 +121,7 @@ test('RF-KOM-001-T06 respeita funil configurado e rejeita funil de outra conta',
   await db.exec(`insert into whatsapp_config(account_id,user_id,phone_number_id,access_token,incoming_pipeline_id)
     values ('${owner.a}','${owner.u}','test-wa','dummy','${p}')`)
   await expect(
-    db.exec(
-      `update whatsapp_config set incoming_pipeline_id='${foreign}' where account_id='${owner.a}'`
-    )
+    db.exec(`update whatsapp_config set incoming_pipeline_id='${foreign}' where account_id='${owner.a}'`)
   ).rejects.toMatchObject({ code: '23503' })
   const { send, funnel } = await chat(owner)
   await send('wa6')
@@ -214,4 +213,238 @@ test('RF-KOM-001-T13 formulário de Marketing mantém seu próprio negócio', as
     select mkt_capture('${a}','${site}','${asset}','${id()}','digest','{"email":"customer@example.invalid","summary":"Pedido","fields":{},"address":{},"consent":{}}');`)
   expect(await value(`select count(*) from deals where account_id='${a}'`)).toBe(1)
   expect(await value(`select stage_id from deals where account_id='${a}'`)).toBe(stage)
+})
+
+// RF-KOM-002. Só a sessão HTTP é simulada. A RPC usa as migrations reais.
+vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }))
+
+type Owner = Awaited<ReturnType<typeof account>>
+
+async function ingest(
+  { a, u }: Owner,
+  source = 'whatsapp',
+  identity = { phone: '5550001', name: 'Ana' } as Record<string, string>,
+  mid = 'first',
+  parent?: string
+) {
+  const message = {
+    inbound_channel: source,
+    message_id: mid,
+    content_type: 'text',
+    content_text: 'Oi',
+    parent_id: parent,
+  }
+  const { rows } = await db.query<{ result: { message_id: string | null } }>(
+    'select ingest_chat_message($1,$2,$3,$4) as result',
+    [a, u, identity, message]
+  )
+  return rows[0].result
+}
+
+async function pending() {
+  const owner = await account()
+  await ingest(owner)
+  const deal = await value(`select id from deals where account_id='${owner.a}'`)
+  return { ...owner, deal }
+}
+
+async function decide({ a, u }: Owner, deal: string, action: string) {
+  const role = await value(`select account_role from profiles where user_id='${u}'`)
+  vi.mocked(createClient).mockResolvedValue({
+    auth: { getUser: async () => ({ data: { user: { id: u } } }) },
+    from: (table: string) => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({
+            data: table === 'profiles' ? { account_id: a, account_role: role } : { id: a, name: 'Test' },
+          }),
+        }),
+      }),
+    }),
+    rpc: async (fn: string, args: Record<string, string>) => {
+      expect(fn).toBe('decide_incoming')
+      await db.exec(`set request.jwt.claim.sub='${u}'; set role authenticated`)
+      try {
+        const { rows } = await db.query<{result: unknown}>('select decide_incoming($1,$2,$3) as result', [
+          args.p_account,
+          args.p_deal,
+          args.p_action,
+        ])
+        return { data: rows[0].result }
+      } catch (error) {
+        return { error }
+      } finally {
+        await db.exec('reset role; reset request.jwt.claim.sub')
+      }
+    },
+  } as unknown as Awaited<ReturnType<typeof createClient>>)
+  return POST(
+    new Request('http://localhost/api/deals/' + deal + '/incoming', {
+      method: 'POST',
+      body: JSON.stringify({ action, account_id: id() }),
+    }),
+    { params: Promise.resolve({ id: deal }) }
+  )
+}
+
+test('RF-KOM-002-T01 agente aceita no mesmo funil preservando ID, contato, conversa e eventos', async () => {
+  const o = await pending()
+  await db.exec(`update profiles set account_role='agent' where user_id='${o.u}'`)
+  const original = (
+    await db.query<Record<string,string>>(`select id,pipeline_id,contact_id,conversation_id from deals where id='${o.deal}'`)
+  ).rows[0]
+  const target = await value(
+    `select id from pipeline_stages where pipeline_id='${original.pipeline_id}' and kind='normal' order by position,id limit 1`
+  )
+  const res = await decide(o, o.deal, 'accept')
+  expect(res.status).toBe(200)
+  expect(await res.json()).toMatchObject({ ...original, stage_id: target })
+  expect(await value(`select count(*) from deal_stage_events where deal_id='${o.deal}'`)).toBe(2)
+})
+
+test('RF-KOM-002-T02 recusa remove apenas o negócio, preserva conversa e mensagens', async () => {
+  const o = await pending()
+  await ingest(o, 'whatsapp', undefined, 'second', 'first')
+  expect((await decide(o, o.deal, 'reject')).status).toBe(204)
+  expect(await value(`select count(*) from deals where id='${o.deal}'`)).toBe(0)
+  expect(
+    await value(`select count(*) from contacts c join conversations v on v.contact_id=c.id
+    join messages m on m.conversation_id=v.id where c.account_id='${o.a}'`)
+  ).toBe(2)
+})
+
+test('RF-KOM-002-T03 a decisão perdedora recebe 409 em ambas as ordens', async () => {
+  for (const action of ['accept', 'reject']) {
+    const o = await pending()
+    expect((await decide(o, o.deal, action)).status).toBe(action === 'accept' ? 200 : 204)
+    for (const retry of ['reject', 'accept']) expect((await decide(o, o.deal, retry)).status).toBe(409)
+    expect(await value(`select action from incoming_decisions where deal_id='${o.deal}'`)).toBe(action)
+  }
+})
+
+test('RF-KOM-002-T04 fora da Entrada ou sem etapa normal retorna 409 sem excluir', async () => {
+  const o = await pending()
+  await db.exec(
+    `delete from pipeline_stages where kind='normal' and pipeline_id=(select pipeline_id from deals where id='${o.deal}')`
+  )
+  expect((await decide(o, o.deal, 'accept')).status).toBe(409)
+  await db.exec(
+    `update pipeline_stages set kind='normal' where id=(select stage_id from deals where id='${o.deal}')`
+  )
+  expect((await decide(o, o.deal, 'reject')).status).toBe(409)
+  expect(await value(`select count(*) from deals where id='${o.deal}'`)).toBe(1)
+})
+
+test('RF-KOM-002-T05 conta B não opera A por HTTP nem por RPC direta', async () => {
+  const a = await pending(),
+    b = await account()
+  for (const action of ['accept', 'reject']) expect((await decide(b, a.deal, action)).status).toBe(404)
+  await db.exec(`set request.jwt.claim.sub='${b.u}'; set role authenticated`)
+  try {
+    for (const action of ['accept', 'reject'])
+      await expect(
+        value(`select decide_incoming('${a.a}','${a.deal}','${action}')`)
+      ).rejects.toMatchObject({ code: '42501' })
+    await expect(value('select * from incoming_decisions')).rejects.toMatchObject({ code: '42501' })
+    await expect(value(`select ingest_chat_message('${a.a}','${a.u}','{}','{}')`)).rejects.toMatchObject(
+      { code: '42501' }
+    )
+  } finally {
+    await db.exec('reset role; reset request.jwt.claim.sub')
+  }
+  expect((await decide(a, a.deal, 'accept')).status).toBe(200)
+})
+
+test('RF-KOM-002-T06 viewer e conta somente leitura recebem 403', async () => {
+  const o = await pending()
+  await db.exec(`update profiles set account_role='viewer' where user_id='${o.u}'`)
+  for (const action of ['accept', 'reject']) expect((await decide(o, o.deal, action)).status).toBe(403)
+  await db.exec(`set request.jwt.claim.sub='${o.u}'; set role authenticated`)
+  try {
+    await expect(value(`select decide_incoming('${o.a}','${o.deal}','accept')`)).rejects.toMatchObject({
+      code: '42501',
+    })
+  } finally {
+    await db.exec('reset role; reset request.jwt.claim.sub')
+  }
+  await db.exec(`update profiles set account_role='agent' where user_id='${o.u}';
+    update accounts set plan_status='trialing', trial_ends_at=now()-interval '1 day' where id='${o.a}'`)
+  expect((await decide(o, o.deal, 'reject')).status).toBe(403)
+})
+
+test('RF-KOM-002-T07 ação inválida ou ID inválido recebe 422 sem mutação', async () => {
+  const o = await pending()
+  expect((await decide(o, o.deal, 'link')).status).toBe(422)
+  expect((await decide(o, 'invalid', 'accept')).status).toBe(422)
+  expect((await decide(o, o.deal, 'reject')).status).toBe(204)
+})
+
+test('RF-KOM-002-T08 falha no negócio reverte as quatro gravações nos três canais e permite retry', async () => {
+  for (const source of ['whatsapp', 'instagram', 'webchat']) {
+    const o = await account(),
+      site = id(),
+      session = id()
+    const identity: Record<string, string> =
+      source === 'whatsapp'
+        ? { phone: '555', name: 'Ana' }
+        : source === 'instagram'
+          ? { instagram_user_id: 'ig', name: 'Ana' }
+          : { session_id: session, site_id: site }
+    if (source === 'webchat')
+      await db.exec(`insert into site_channels(id,account_id,name,public_key) values('${site}','${o.a}','Loja','${id()}');
+      insert into webchat_sessions(id,account_id,site_channel_id,token_hash,visitor_name) values('${session}','${o.a}','${site}','${id()}','Ana')`)
+    const send = () => ingest(o, source, identity, 'webchat_' + session + '_first')
+    const before = await value('select count(*) from messages')
+    await db.exec('alter table deals add constraint fail_creation check(false) not valid')
+    try {
+      await expect(send()).rejects.toMatchObject({ code: '23514' })
+      for (const table of ['contacts', 'conversations', 'deals', 'pipelines'])
+        expect(await value(`select count(*) from ${table} where account_id='${o.a}'`)).toBe(0)
+      expect(await value('select count(*) from messages')).toBe(before)
+      if (source === 'webchat')
+        expect(await value(`select contact_id from webchat_sessions where id='${session}'`)).toBeNull()
+    } finally {
+      await db.exec('alter table deals drop constraint fail_creation')
+    }
+    expect((await send()).message_id).toBeTruthy()
+    expect(await value(`select count(*) from deals where account_id='${o.a}'`)).toBe(1)
+  }
+})
+
+test('RF-KOM-002-T09 falha preserva contato existente e reverte atualização da identidade', async () => {
+  const o = await account(),
+    c = id()
+  await db.exec(`insert into contacts(id,user_id,account_id,name,phone) values('${c}','${o.u}','${o.a}','Original','123');
+    alter table deals add constraint fail_existing check(false) not valid`)
+  try {
+    await expect(
+      db.query(`select ingest_chat_message($1,$2,$3,$4)`, [
+        o.a,
+        o.u,
+        { id: c, patch: { name: 'Novo' } },
+        { inbound_channel: 'whatsapp', message_id: 'fail', content_type: 'text' },
+      ])
+    ).rejects.toMatchObject({ code: '23514' })
+    expect(await value(`select name from contacts where id='${c}'`)).toBe('Original')
+    expect(await value(`select count(*) from conversations where contact_id='${c}'`)).toBe(0)
+  } finally {
+    await db.exec('alter table deals drop constraint fail_existing')
+  }
+})
+
+test('RF-KOM-002-T10 reentrega idempotente, resposta e origem preservadas', async () => {
+  const o = await account()
+  const first = await ingest(o)
+  expect((await ingest(o)).message_id).toBeNull()
+  await db.exec(`update contacts set referral_source='{"source_type":"post"}' where account_id='${o.a}'`)
+  const second = await ingest(o, 'whatsapp', undefined, 'second', 'first')
+  expect(
+    await value(
+      `select reply_to_message_id from messages where id='${second.message_id}' and status='delivered' and sender_type='customer'`
+    )
+  ).toBe(first.message_id)
+  expect(
+    await value(`select referral_source->>'source_type' from contacts where account_id='${o.a}'`)
+  ).toBe('post')
+  expect(await value(`select count(*) from deals where account_id='${o.a}'`)).toBe(1)
 })

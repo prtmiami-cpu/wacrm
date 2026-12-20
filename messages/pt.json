@@ -844,6 +844,10 @@
       "addDeal": "Adicionar negócio"
     },
     "card": {
+      "accept": "Aceitar",
+      "reject": "Recusar",
+      "incomingConflict": "A decisão não está mais disponível. Confira o funil.",
+      "incomingError": "Não foi possível registrar a decisão.",
       "noContact": "Sem contato",
       "won": "Ganho",
       "lost": "Perdido",

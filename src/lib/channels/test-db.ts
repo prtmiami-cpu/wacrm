@@ -220,6 +220,37 @@ export function createFakeDb(seed: Record<string, Row[]> = {}): FakeDb {
     from: (table: string) => builder(table),
     rpc: (fn: string, args: Row) => {
       rpcCalls.push({ fn, args })
+      if (fn === 'ingest_chat_message') {
+        const identity = args.p_identity as Row
+        const message = args.p_message as Row
+        const account_id = args.p_account
+        const user_id = args.p_owner
+        const session = tables.webchat_sessions?.find((w) => w.id === identity.session_id && w.account_id === account_id)
+        const contacts = tables.contacts ??= []
+        let person = contacts.find((c) => c.account_id === account_id &&
+          (c.id === (session?.contact_id ?? identity.id) ||
+            (identity.instagram_user_id && c.instagram_user_id === identity.instagram_user_id)))
+        if (!person) {
+          person = { ...identity, id: nextId('contacts'), account_id, user_id,
+            name: session?.visitor_name ?? identity.name, email: session?.visitor_email, phone: '' }
+          contacts.push(person)
+        }
+        const conversations = tables.conversations ??= []
+        const contact_id = person.id
+        let conversation = conversations.find((c) => c.account_id === account_id && c.contact_id === contact_id)
+        const conversation_created = !conversation
+        if (!conversation) {
+          conversation = { id: nextId('conversations'), account_id, user_id, contact_id, channel: message.inbound_channel }
+          conversations.push(conversation)
+        }
+        const conversation_id = conversation.id
+        if (session) Object.assign(session, { contact_id, conversation_id })
+        const messages = tables.messages ??= []
+        const duplicate = messages.some((m) => m.conversation_id === conversation_id && m.message_id === message.message_id)
+        const id = duplicate ? null : nextId('messages')
+        if (id) messages.push({ ...message, id, conversation_id, sender_type: 'customer', status: 'delivered' })
+        return Promise.resolve({ data: { conversation, conversation_created, message_id: id }, error: null })
+      }
       if (fn === 'bump_conversation_on_inbound') {
         const conv = (tables.conversations ?? []).find((c) => c.id === args.p_conversation_id)
         if (conv) {

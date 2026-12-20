@@ -626,49 +626,18 @@ async function processMessage(
     return
   }
 
-  // Find or create contact
-  const contactOutcome = await findOrCreateContact(
-    accountId,
-    configOwnerUserId,
-    identity
-  )
-  if (!contactOutcome) return
-  const contactRecord = contactOutcome.contact
-
-  if (message.referral && !contactRecord.referral_source) {
-    await captureReferralSource(
-      supabaseAdmin(),
-      contactRecord.id,
-      message.referral,
-      message.timestamp
-    )
-  }
-
-  // Find or create conversation
-  const convResult = await findOrCreateConversation(
-    accountId,
-    configOwnerUserId,
-    contactRecord.id
-  )
-  if (!convResult) return
-  const conversation = convResult.conversation
-
-  // Emit conversation.created as soon as the thread is opened — BEFORE
-  // the reaction short-circuit below — so a conversation first opened by
-  // a reaction still fires the event, and a subscriber always sees the
-  // thread open before its first message.received.
-  if (convResult.created) {
-    await dispatchWebhookEvent(supabaseAdmin(), accountId, 'conversation.created', {
-      conversation_id: conversation.id,
-      contact_id: contactRecord.id,
-    })
-  }
-
-  // Reactions short-circuit here — they aren't messages. We never insert
-  // into `messages`, never bump unread_count, never update last_message_text.
-  // Done before parseMessageContent so the media-URL fetch is skipped.
+  // Reactions have no message row and do not participate in lead creation.
   if (message.type === 'reaction') {
-    await handleReaction(message, conversation.id, contactRecord.id)
+    const person = await findOrCreateContact(accountId, configOwnerUserId, identity)
+    if (!person) return
+    const thread = await findOrCreateConversation(accountId, configOwnerUserId, person.contact.id)
+    if (!thread) return
+    if (thread.created) {
+      await dispatchWebhookEvent(supabaseAdmin(), accountId, 'conversation.created', {
+        conversation_id: thread.conversation.id, contact_id: person.contact.id,
+      })
+    }
+    await handleReaction(message, thread.conversation.id, person.contact.id)
     return
   }
 
@@ -686,28 +655,6 @@ async function processMessage(
     accessToken,
     mirrorMedia ? { accountId } : null
   )
-
-  // Resolve swipe-reply context if present. A missing parent is fine —
-  // we just store NULL and the UI renders the message without a quote.
-  let replyToInternalId: string | null = null
-  if (message.context?.id) {
-    replyToInternalId = await lookupInternalIdByMetaId(
-      message.context.id,
-      conversation.id
-    )
-    if (!replyToInternalId) {
-      console.warn(
-        '[webhook] reply context parent not found:',
-        message.context.id
-      )
-    }
-  }
-
-  // Insert message — field names MUST match the messages table schema
-  // (see supabase/migrations/001_initial_schema.sql):
-  //   conversation_id, sender_type, content_type, content_text,
-  //   media_url, media_type, template_name, message_id, status,
-  //   created_at
 
   // The messages.content_type CHECK constraint (widened in migration 010
   // to add 'interactive' for button/list taps) allows:
@@ -728,65 +675,43 @@ async function processMessage(
 
   const receivedAt = new Date(parseInt(message.timestamp) * 1000).toISOString()
 
-  // Idempotent insert. Meta retries webhook deliveries (a slow ack, a
-  // transient 5xx), and each retry replays the exact same message.id. The
-  // unique index on (conversation_id, message_id) added in migration 037
-  // makes a replay conflict; `ignoreDuplicates` turns that into an ON
-  // CONFLICT DO NOTHING, and the `.select()` then returns the inserted row
-  // ONLY on a genuine first insert — an empty result means this delivery
-  // was a replay. This is the single idempotency boundary that must sit
-  // BEFORE the unread bump and all downstream fan-out below (issue #367).
-  const { data: insertedRows, error: msgError } = await supabaseAdmin()
-    .from('messages')
-    .upsert(
-      {
-        conversation_id: conversation.id,
-        sender_type: 'customer',
-        inbound_channel: 'whatsapp',
-        content_type: contentType,
-        content_text: contentText,
-        media_url: mediaUrl,
-        // Meta's MIME type for the attachment (migration 039). Was
-        // discarded before, which forced the download path to guess an
-        // extension from the fetched blob — impossible to do until the
-        // bytes had already been fetched successfully.
-        media_type: mediaType,
-        message_id: message.id,
-        status: 'delivered',
-        created_at: receivedAt,
-        reply_to_message_id: replyToInternalId,
-        // Only populated for content_type='interactive'. Migration 010 added
-        // the column; null for every other content_type so existing inserts
-        // behave identically.
-        interactive_reply_id: interactiveReplyId,
-        // Non-null only for a `type: 'unsupported'` delivery, where they
-        // hold Meta's reason. Inbound rows are never status='failed', so
-        // the thread's delivery-failure banner (which gates on that) is
-        // unaffected; these are here so the reason survives and can be
-        // queried.
-        error_code: errorCode,
-        error_title: errorTitle,
-        error_details: errorDetails,
-      },
-      { onConflict: 'conversation_id,message_id', ignoreDuplicates: true }
-    )
-    .select('id')
-
-  if (msgError) {
-    console.error('Error inserting message:', msgError)
+  // RF-KOM-002. Keep variant matching read-only. PostgreSQL locks/rechecks
+  // the identity, resolves reply context and commits all four rows together.
+  const existing = await lookupSender(accountId, identity)
+  const { data: saved, error } = await supabaseAdmin().rpc('ingest_chat_message', {
+    p_account: accountId,
+    p_owner: configOwnerUserId,
+    p_identity: {
+      id: existing?.id,
+      phone: identity.phone,
+      name: identityDisplayName(identity),
+      wa_user_id: identity.waUserId,
+      wa_parent_user_id: identity.waParentUserId,
+      wa_username: identity.waUsername,
+      patch: existing ? contactIdentityPatch(existing, identity) : null,
+    },
+    p_message: {
+      sender_type: 'customer', status: 'delivered',
+      inbound_channel: 'whatsapp', message_id: message.id, parent_id: message.context?.id,
+      content_type: contentType, content_text: contentText, created_at: receivedAt,
+      media_url: mediaUrl, media_type: mediaType, interactive_reply_id: interactiveReplyId,
+      error_code: errorCode, error_title: errorTitle, error_details: errorDetails,
+    },
+  })
+  if (error || !saved) {
+    console.error('[webhook] inbound transaction failed', error?.code)
     return
   }
-
-  // Replayed delivery: the message already exists, so acknowledge it as a
-  // no-op. Returning here is what keeps a retry from double-bumping unread,
-  // re-advancing flows, re-firing automations, re-invoking AI handling, and
-  // re-dispatching public webhooks (issue #367).
-  if (!insertedRows || insertedRows.length === 0) {
-    console.info(
-      '[webhook] duplicate inbound message ignored (idempotent replay):',
-      message.id
-    )
-    return
+  if (!saved.message_id) return // replay
+  const contactRecord = saved.contact
+  const conversation = saved.conversation
+  if (message.referral && !existing?.referral_source && !contactRecord.referral_source) {
+    await captureReferralSource(supabaseAdmin(), contactRecord.id, message.referral, message.timestamp)
+  }
+  if (saved.conversation_created) {
+    await dispatchWebhookEvent(supabaseAdmin(), accountId, 'conversation.created', {
+      conversation_id: conversation.id, contact_id: contactRecord.id,
+    })
   }
 
   const isFirstInboundMessage = await claimFirstInboundMessage(
@@ -888,7 +813,7 @@ async function processMessage(
         contactId: contactRecord.id,
         context: {
           message_text: inboundText,
-          inbound_message_id: insertedRows[0].id,
+          inbound_message_id: saved.message_id,
           conversation_id: conversation.id,
           interactive_reply_id: interactiveReplyId ?? undefined,
         },
@@ -920,7 +845,7 @@ async function processMessage(
   // manually-imported contacts sending for the first time. We dispatch both
   // so users can pick whichever semantic they want; an automation that
   // listens to only one trigger runs only when that trigger matches.
-  if (contactOutcome.wasCreated) automationTriggers.unshift('new_contact_created')
+  if (saved.contact_created) automationTriggers.unshift('new_contact_created')
   if (isFirstInboundMessage) automationTriggers.unshift('first_inbound_message')
   // Awaited — not fire-and-forget. We're inside the route's `after()`
   // block, which only keeps the function alive for promises it can see, so
@@ -937,7 +862,7 @@ async function processMessage(
       contactId: contactRecord.id,
       context: {
         message_text: inboundText,
-        inbound_message_id: insertedRows[0].id,
+        inbound_message_id: saved.message_id,
         conversation_id: conversation.id,
         // Only set on interactive taps; drives the interactive_reply
         // trigger's exact-id match.
@@ -1309,11 +1234,7 @@ function contactIdentityPatch(
   return Object.keys(patch).length > 0 ? patch : null
 }
 
-async function findOrCreateContact(
-  accountId: string,
-  configOwnerUserId: string,
-  identity: WaIdentity
-): Promise<ContactOutcome | null> {
+async function lookupSender(accountId: string, identity: WaIdentity) {
   // BSUID first when we have one. It's stable per (user, business
   // portfolio) and, unlike the phone number, Meta will keep sending it
   // — so it's the key that survives a customer adopting a username.
@@ -1332,6 +1253,15 @@ async function findOrCreateContact(
     )
   }
 
+  return existingContact
+}
+
+async function findOrCreateContact(
+  accountId: string,
+  configOwnerUserId: string,
+  identity: WaIdentity
+): Promise<ContactOutcome | null> {
+  let existingContact = await lookupSender(accountId, identity)
   if (existingContact) {
     const patch = contactIdentityPatch(existingContact, identity)
     if (patch) {

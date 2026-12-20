@@ -844,6 +844,10 @@
       "addDeal": "Agregar negocio"
     },
     "card": {
+      "accept": "Aceptar",
+      "reject": "Rechazar",
+      "incomingConflict": "La acción ya no está disponible. Revisa el embudo.",
+      "incomingError": "No se pudo guardar la decisión.",
       "noContact": "Sin contacto",
       "won": "Ganado",
       "lost": "Perdido",
