@@ -14,6 +14,8 @@ const id = () => crypto.randomUUID()
 const value = async (sql: string) =>
   Object.values((await db.query<Record<string, string>>(sql)).rows[0])[0]
 
+let pendingBefore097: Awaited<ReturnType<typeof pending>>
+let legacyContact: string
 let legacyStage: string
 beforeAll(async () => {
   await db.exec(readFileSync('supabase/ci/incoming-fixture.sql', 'utf8'))
@@ -34,6 +36,11 @@ beforeAll(async () => {
   await db.exec(readFileSync(dir + '093_incoming_rejection_history.sql', 'utf8'))
   await db.exec(readFileSync(dir + '094_incoming_candidates.sql', 'utf8'))
   await db.exec(readFileSync(dir + '095_incoming_link.sql', 'utf8'))
+  const legacy = await pending()
+  legacyContact = await value(`select contact_id from deals where id='${legacy.deal}'`)
+  await db.exec(readFileSync(dir + '096_incoming_contact_visibility.sql', 'utf8'))
+  pendingBefore097 = await pending()
+  await db.exec(readFileSync(dir + '097_incoming_accept_identity.sql', 'utf8'))
 }, 90000)
 afterAll(async () => {
   await db.close()
@@ -1371,4 +1378,308 @@ test('RF-KOM-002b-T09 ciclo anterior e provisório recusado não permitem víncu
   const before = await another.snapshot(true)
   expect((await another.post()).status).toBe(409)
   expect(await another.snapshot(true)).toEqual(before)
+})
+
+// RF-KOM-002c / D7. Os ingressos passam pela RPC real, inclusive a detecção
+// de cadastro novo. Apenas ciclos futuros são simulados na massa de teste.
+const visible = (c: string) => value(`select count(*) from visible_contacts where id='${c}'`)
+async function visibilityCase() {
+  const owner = await pending()
+  const { rows: [row] } = await db.query<{ c: string; v: string; analysis: string }>(
+    `select d.contact_id c, i.conversation_id v, i.id analysis from incoming_analyses i
+     join deals d on d.id=i.provisional_deal_id where d.id=$1`, [owner.deal])
+  return { ...owner, ...row }
+}
+
+async function laterAnalysis(o: Awaited<ReturnType<typeof visibilityCase>>) {
+  const next = await ingest(o, 'whatsapp', undefined, 'later')
+  return value(`insert into incoming_analyses(account_id,conversation_id,cycle,origin_channel,
+    origin_message_id,duplicate,multiple_open) values
+    ('${o.a}','${o.v}',2,'whatsapp','${next.message_id}',true,true) returning id`)
+}
+
+test('RF-KOM-002c-T01 histórico anterior à 096 com provisório continua visível', async () => {
+  expect(await visible(legacyContact)).toBe(1)
+})
+
+test('RF-KOM-002c-T02 preexistente não fica oculto nem após recusa', async () => {
+  const o = await account()
+  const c = await value(`insert into contacts(account_id,user_id,name,phone)
+    values ('${o.a}','${o.u}','Ana','5550001') returning id`)
+  await ingest(o)
+  const deal = await value(`select id from deals where contact_id='${c}'`)
+  expect(await visible(c)).toBe(1)
+  expect((await decide(o, deal, 'reject')).status).toBe(204)
+  expect(await visible(c)).toBe(1)
+})
+
+test('RF-KOM-002c-T03 ingresso novo e reentrega deixam uma pendência', async () => {
+  const o = await visibilityCase()
+  await ingest(o)
+  expect(await visible(o.c)).toBe(0)
+  expect(await value(`select count(*) from incoming_pending_contacts where account_id='${o.a}'`)).toBe(1)
+})
+
+test('RF-KOM-002c-T04 aceite libera o cadastro', async () => {
+  const o = await visibilityCase()
+  expect(await visible(o.c)).toBe(0)
+  expect((await decide(o, o.deal, 'accept')).status).toBe(200)
+  expect(await visible(o.c)).toBe(1)
+})
+
+test('RF-KOM-002c-T05 recusa mantém pendência e preserva a origem', async () => {
+  const o = await visibilityCase()
+  expect((await decide(o, o.deal, 'reject')).status).toBe(204)
+  expect(await visible(o.c)).toBe(0)
+  expect(await value(`select rejected_deal_id from incoming_analyses where id='${o.analysis}'`)).toBe(o.deal)
+})
+
+test('RF-KOM-002c-T06 escolha pendente não libera o contato', async () => {
+  const o = await visibilityCase()
+  const analysis = await laterAnalysis(o)
+  await asUser(o.u, async () => {
+    expect(await choose(analysis, o.deal)).toBe(1)
+    expect(await visible(o.c)).toBe(0)
+  })
+})
+
+for (const distinct of [false, true]) {
+  test(`RF-KOM-002c-${distinct ? 'T08' : 'T07'} vínculo definitivo libera a origem, distintos=${distinct}`, async () => {
+    const o = await visibilityCase()
+    const destination = distinct ? (await chat(o)).c : o.c
+    const target = await value(`insert into deals(account_id,user_id,contact_id,pipeline_id,stage_id,title)
+      select d.account_id,d.user_id,'${destination}',d.pipeline_id,s.id,'Destino' from deals d
+      join pipeline_stages s on s.pipeline_id=d.pipeline_id where d.id='${o.deal}' and s.kind='normal'
+      limit 1 returning id`)
+    const link = (confirm: boolean) => value(`select link_incoming('${o.a}','${o.v}','${o.analysis}',
+      '${target}',0,'${o.c}','${destination}',${confirm})->>'status'`)
+    await asUser(o.u, async () => {
+      if (distinct) {
+        expect(await link(false)).toBe('409')
+        expect(await visible(destination)).toBe(1)
+      }
+      expect(await visible(o.c)).toBe(0)
+      expect(await link(distinct)).toBe('200')
+      expect(await visible(o.c)).toBe(1)
+      expect(await value(`select contact_id from deals where id='${target}'`)).toBe(destination)
+      expect(await value(`select contact_id from conversations where id='${o.v}'`)).toBe(o.c)
+    })
+    await db.exec(`delete from deals where id='${target}'`)
+    await laterAnalysis(o)
+    expect(await visible(o.c)).toBe(1)
+  })
+}
+
+test('RF-KOM-002c-T09 Entrada desativada mantém visibilidade imediata', async () => {
+  const o = await configured()
+  expect((await toggle(o, o.p, false)).status).toBe(200)
+  await ingest(o)
+  expect(await value(`select count(*) from visible_contacts where account_id='${o.a}'`)).toBe(1)
+})
+
+test('RF-KOM-002c-T10 novo ciclo simulado não revoga aceite', async () => {
+  const o = await visibilityCase()
+  expect((await decide(o, o.deal, 'accept')).status).toBe(200)
+  await laterAnalysis(o)
+  expect(await visible(o.c)).toBe(1)
+})
+
+test('RF-KOM-002c-T11 busca, país, etiquetas, paginação e total usam a mesma população', async () => {
+  const o = await visibilityCase()
+  const tag = await value(`insert into tags(account_id,user_id,name) values ('${o.a}','${o.u}','Lista') returning id`)
+  await db.exec(`insert into contacts(account_id,user_id,phone,name)
+    select '${o.a}','${o.u}',phone,name from (values ('551','Ana A'),('552','Ana B'),
+    ('331','Ana C'),('553','Bia')) x(phone,name);
+    insert into contact_tags(contact_id,tag_id) select id,'${tag}' from contacts where account_id='${o.a}'`)
+  await asUser(o.u, async () => {
+    for (const offset of [0, 1, 2]) {
+      const plain = await db.query(`select id,count(*) over() total from visible_contacts
+        where name ilike '%ana%' and phone_normalized like '55%'
+        order by created_at desc,id limit 1 offset ${offset}`)
+      const tagged = await db.query(`select (contact).id, total_count total
+        from filter_contacts_by_tags(array['${tag}']::uuid[],'ana',1,${offset},'55%')`)
+      expect(tagged.rows).toEqual(plain.rows)
+      expect(plain.rows).toHaveLength(offset < 2 ? 1 : 0)
+      if (offset < 2) expect(plain.rows[0]).toMatchObject({ total: 2, id: expect.not.stringMatching(o.c) })
+    }
+    expect(await value(`select count(*) from visible_contacts where phone='5550001'`)).toBe(0)
+    expect(await value(`select count(*) from filter_contacts_by_tags(array['${tag}']::uuid[],'5550001')`)).toBe(0)
+  })
+  expect((await decide(o, o.deal, 'accept')).status).toBe(200)
+  await asUser(o.u, async () => {
+    expect(await value(`select total_count from filter_contacts_by_tags(array['${tag}']::uuid[],'ana',1,0,'55%')`)).toBe(3)
+  })
+})
+
+test('RF-KOM-002c-T12 chat autorizado continua acessível antes e depois da recusa', async () => {
+  const o = await visibilityCase()
+  const read = () => asUser(o.u, async () => {
+    expect(await visible(o.c)).toBe(0)
+    expect(await value(`select m.content_text from messages m join conversations v on v.id=m.conversation_id
+      join contacts c on c.id=v.contact_id where c.id='${o.c}' and v.id='${o.v}'`)).toBe('Oi')
+  })
+  await read()
+  expect((await decide(o, o.deal, 'reject')).status).toBe(204)
+  await read()
+})
+
+test('RF-KOM-002c-T13 falha de pendência reverte o ingresso e rollback de aceite não libera', async () => {
+  const o = await account()
+  await db.exec(`alter table incoming_pending_contacts add constraint fail_pending
+    check(account_id<>'${o.a}') not valid`)
+  try {
+    await expect(ingest(o)).rejects.toMatchObject({ code: '23514' })
+    for (const table of ['contacts','conversations','deals','incoming_analyses','incoming_pending_contacts']) {
+      expect(await value(`select count(*) from ${table} where account_id='${o.a}'`)).toBe(0)
+    }
+  } finally {
+    await db.exec('alter table incoming_pending_contacts drop constraint fail_pending')
+  }
+  await ingest(o)
+  const c = await value(`select id from contacts where account_id='${o.a}'`)
+  const deal = await value(`select id from deals where account_id='${o.a}'`)
+  await db.exec('begin')
+  try {
+    expect((await decide(o, deal, 'accept')).status).toBe(200)
+    expect(await visible(c)).toBe(1)
+  } finally {
+    await db.exec('rollback')
+  }
+  expect(await visible(c)).toBe(0)
+  expect((await decide(o, deal, 'accept')).status).toBe(200)
+  expect(await visible(c)).toBe(1)
+})
+
+test('RF-KOM-002c-T14 RLS, FK composta, viewer e ausência de escrita direta', async () => {
+  const a = await visibilityCase()
+  const b = await account()
+  const other = await chat(b)
+  await expect(db.exec(`insert into incoming_pending_contacts(account_id,contact_id)
+    values ('${a.a}','${other.c}')`)).rejects.toMatchObject({code:'23503'})
+  await asUser(b.u, async () => {
+    expect(await value(`select count(*) from incoming_pending_contacts where contact_id='${a.c}'`)).toBe(0)
+    expect(await value(`select count(*) from conversations where id='${a.v}'`)).toBe(0)
+    expect(await visible(other.c)).toBe(1)
+    await expect(db.exec('delete from incoming_pending_contacts')).rejects.toMatchObject({code:'42501'})
+  })
+  await db.exec(`update profiles set account_role='viewer' where user_id='${a.u}'`)
+  await asUser(a.u, async () => {
+    expect(await visible(a.c)).toBe(0)
+    expect(await visible(other.c)).toBe(0)
+    expect(await value(`select count(*) from conversations where id='${a.v}'`)).toBe(1)
+    await expect(db.exec('delete from incoming_pending_contacts')).rejects.toMatchObject({code:'42501'})
+  })
+})
+
+test('RF-KOM-002c-T16 troca de contato no chat não transfere a liberação do aceite', async () => {
+  const o = await visibilityCase()
+  await ingest(o, 'whatsapp', { phone: '5550002', name: 'Outro' }, 'other')
+  const other = await value(`select id from contacts where account_id='${o.a}' and phone='5550002'`)
+  const spare = await value(`insert into contacts(account_id,user_id,name,phone)
+    values ('${o.a}','${o.u}','Terceiro','5550003') returning id`)
+  await db.exec(`update profiles set account_role='agent' where user_id='${o.u}'`)
+  await asUser(o.u, async () => {
+    await db.exec(`update conversations set contact_id='${spare}' where contact_id='${other}';
+      update conversations set contact_id='${other}' where id='${o.v}'`)
+    expect(await value(`select contact_id from conversations where id='${o.v}'`)).toBe(other)
+    expect(await visible(o.c)).toBe(0)
+    expect(await visible(other)).toBe(0)
+  })
+  expect((await decide(o, o.deal, 'accept')).status).toBe(200)
+  expect(await value(`select origin_contact_id from incoming_analyses where id='${o.analysis}'`)).toBe(o.c)
+  await expect(db.exec(`update incoming_analyses set origin_contact_id='${other}'
+    where id='${o.analysis}'`)).rejects.toMatchObject({ code: '23514' })
+  await asUser(o.u, async () => {
+    expect(await visible(o.c)).toBe(1)
+    expect(await visible(other)).toBe(0)
+    expect(await value(`select contact_id from incoming_pending_contacts where account_id='${o.a}'`)).toBe(other)
+    expect(await value(`select contact_id from deals where id='${o.deal}'`)).toBe(o.c)
+    expect(await value(`select contact_id from conversations where id='${o.v}'`)).toBe(other)
+  })
+})
+
+async function acceptSnapshot(a: string) {
+  const snapshot = []
+  for (const table of ['contacts', 'conversations', 'deals', 'incoming_analyses', 'incoming_decisions',
+    'incoming_pending_contacts', 'incoming_selections', 'deal_stage_events']) {
+    snapshot.push(await value(`select jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text)
+      from ${table} t where account_id='${a}'`))
+  }
+  snapshot.push(await value(`select jsonb_agg(to_jsonb(m) order by m.id) from messages m
+    join conversations v on v.id=m.conversation_id where v.account_id='${a}'`))
+  return snapshot
+}
+
+test('RF-KOM-002c-T17 cascata da conversa preserva pendência e aceite retorna 409 sem efeitos', async () => {
+  const o = await visibilityCase()
+  await db.exec(`update profiles set account_role='agent' where user_id='${o.u}'`)
+  await asUser(o.u, async () => {
+    await db.exec(`update deals set conversation_id=null where id='${o.deal}';
+      delete from conversations where id='${o.v}'`)
+    expect(await value(`select count(*) from incoming_analyses where id='${o.analysis}'`)).toBe(0)
+    expect(await value(`select origin_analysis_id from incoming_pending_contacts where contact_id='${o.c}'`)).toBeNull()
+  })
+  const before = await acceptSnapshot(o.a)
+  expect((await decide(o, o.deal, 'accept')).status).toBe(409)
+  expect(await acceptSnapshot(o.a)).toEqual(before)
+  expect(await visible(o.c)).toBe(0)
+})
+
+test('RF-KOM-002c-T18 origem imutável e FK de análise por conta', async () => {
+  const o = await visibilityCase()
+  const b = await visibilityCase()
+  const other = await chat(o)
+  for (const expr of [`contact_id='${other.c}'`, 'origin_analysis_id=null', 'id=gen_random_uuid()']) {
+    await expect(db.exec(`update incoming_pending_contacts set ${expr}
+      where contact_id='${o.c}'`)).rejects.toMatchObject({ code: '23514' })
+  }
+  await expect(db.exec(`update incoming_analyses set origin_pending_id=null
+    where id='${o.analysis}'`)).rejects.toMatchObject({ code: '23514' })
+  await expect(db.exec(`insert into incoming_pending_contacts(account_id,contact_id,origin_analysis_id)
+    values ('${o.a}','${other.c}','${b.analysis}')`)).rejects.toMatchObject({ code: '23503' })
+  expect((await decide(b, o.deal, 'accept')).status).toBe(404)
+  expect(await visible(o.c)).toBe(0)
+})
+
+test('RF-KOM-002c-T19 prova incompleta ou contato do negócio divergente impede aceite', async () => {
+  const o = await visibilityCase()
+  const other = await chat(o)
+  for (const change of [
+    `update deals set contact_id='${other.c}' where id='${o.deal}'`,
+    `delete from incoming_pending_contacts where contact_id='${o.c}'`,
+    `delete from incoming_analyses where id='${o.analysis}'`,
+  ]) {
+    await db.exec('begin')
+    try {
+      await db.exec(change)
+      const before = await acceptSnapshot(o.a)
+      expect((await decide(o, o.deal, 'accept')).status).toBe(409)
+      expect(await acceptSnapshot(o.a)).toEqual(before)
+    } finally {
+      await db.exec('rollback')
+    }
+  }
+  expect((await decide(o, o.deal, 'accept')).status).toBe(200)
+  expect(await visible(o.c)).toBe(1)
+})
+
+test('RF-KOM-002c-T20 pendência anterior à 097 não ganha origem por inferência', async () => {
+  const o = pendingBefore097
+  const before = await acceptSnapshot(o.a)
+  expect((await decide(o, o.deal, 'accept')).status).toBe(409)
+  expect(await acceptSnapshot(o.a)).toEqual(before)
+  expect(await value(`select count(*) from visible_contacts where account_id='${o.a}'`)).toBe(0)
+
+  const other = await chat(o)
+  await asUser(o.u, async () => {
+    await db.exec(`update deals set contact_id='${other.c}' where id='${o.deal}'`)
+  })
+  const changed = await acceptSnapshot(o.a)
+  expect((await decide(o, o.deal, 'accept')).status).toBe(409)
+  expect(await acceptSnapshot(o.a)).toEqual(changed)
+  await ingest(o, 'whatsapp', { phone: '5550007', name: 'Novo' }, 'new-after-097')
+  const fresh = await value(`select d.id from deals d join contacts c on c.id=d.contact_id
+    where d.account_id='${o.a}' and c.phone='5550007'`)
+  expect((await decide(o, fresh, 'accept')).status).toBe(200)
+  expect(await value(`select count(*) from incoming_pending_contacts where account_id='${o.a}'`)).toBe(1)
 })

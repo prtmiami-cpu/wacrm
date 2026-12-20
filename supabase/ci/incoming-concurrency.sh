@@ -13,7 +13,7 @@ for _ in {1..60}; do
   sleep 1
 done
 { echo 'set client_min_messages=warning;'; cat supabase/ci/incoming-fixture.sql
-  for migration in supabase/migrations/0[0-8][0-9]_*.sql supabase/migrations/09[012345]_*.sql; do cat "$migration"; echo; done
+  for migration in supabase/migrations/0[0-8][0-9]_*.sql supabase/migrations/09[01234567]_*.sql; do cat "$migration"; echo; done
 } | query >/dev/null
 
 user_id=$(query -c "insert into auth.users(email) values('inbound@example.invalid') returning id")
@@ -86,6 +86,11 @@ counts=$(query -c "select count(distinct c.id),count(distinct v.id),count(distin
   join deals d on d.contact_id=c.id where c.phone='999'")
 echo "RF-KOM-002-T10 contacts|conversations|messages|deals: $counts"
 test "$counts" = '1|1|2|1'
+visibility() {
+  query -c "select count(*) from visible_contacts where account_id='$account' and phone='999'"
+}
+test "$(visibility)" = 0
+test "$(query -c "select count(*) from incoming_pending_contacts where account_id='$account'")" = 1
 # RF-KOM-001a-T14. Contato com um negócio aberto e sem ingresso processado.
 query -c "insert into contacts(account_id,user_id,name,phone)
     values ('$account','$user_id','Test3','5550003');
@@ -179,9 +184,12 @@ analysis=$(query -c "select id from incoming_analyses where conversation_id='$ch
 old=$(query -c "select provisional_deal_id from incoming_analyses where id='$analysis'")
 (test "$(link_chat "$target" 0 3)" = 200) & first=$!
 wait_link
+test "$(visibility)" = 0
 test "$(decide "$old" reject 0)" = 409
 wait "$first"
 test "$(query -c "select action from incoming_decisions where account_id='$account' and deal_id='$old'")" = link
 echo "RF-KOM-002b-T08 link=200 reject=409"
+test "$(visibility)" = 1
+echo "RF-KOM-002c-T15 concurrent ingestion and link: hidden until commit, visible after"
 query < supabase/ci/verify-schema.sql
 query < supabase/ci/tenant-write-checks.sql
