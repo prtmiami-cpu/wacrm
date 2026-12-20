@@ -363,6 +363,16 @@
         "form": "Formulário"
       }
     },
+    "incomingSelection": {
+      "pending": "Seleção pendente",
+      "choose": "Escolha um negócio",
+      "save": "Salvar seleção",
+      "empty": "Nenhum negócio aberto para selecionar.",
+      "unavailable": "A seleção anterior não está mais disponível.",
+      "conflict": "A lista ou a seleção mudou. Confira os negócios e tente novamente.",
+      "failed": "Não foi possível atualizar a seleção.",
+      "refresh": "Atualizar negócios"
+    },
     "messageThread": {
       "duplicateDeal": "Negócio existente: {title}",
       "backToConversations": "Voltar às conversas",

@@ -363,6 +363,16 @@
         "form": "Form"
       }
     },
+    "incomingSelection": {
+      "pending": "Pending selection",
+      "choose": "Choose a deal",
+      "save": "Save selection",
+      "empty": "No open deals to select.",
+      "unavailable": "The previous selection is no longer available.",
+      "conflict": "The list or selection changed. Review the deals and try again.",
+      "failed": "Could not update the selection.",
+      "refresh": "Refresh deals"
+    },
     "messageThread": {
       "duplicateDeal": "Existing deal: {title}",
       "backToConversations": "Back to conversations",
