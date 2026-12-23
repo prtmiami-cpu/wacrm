@@ -987,17 +987,28 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         if (error) throw error
         if (data) return 'deal already created by inbound message'
 
+        // RF-KOM-002d/D11. A prova de criação automática sobrevive ao
+        // vínculo, recusa ou exclusão operacional do negócio/conversa.
+        const { data: automatic, error: automaticError } = await db
+          .from('incoming_automatic_deals')
+          .select('deal_id')
+          .eq('account_id', args.automation.account_id)
+          .eq('origin_message_id', args.context.inbound_message_id)
+          .maybeSingle()
+        if (automaticError) throw automaticError
+        if (automatic) return 'deal already created by incoming origin'
+
         // RF-KOM-002b/002e. O vínculo remove o provisório. Verificar depois da
         // leitura de deals para cobrir também o commit concorrente da remoção.
         const { data: resolved, error: historyError } = await db
           .from('incoming_analyses')
-          .select('linked_at,removed_provisional_id')
+          .select('linked_at,removed_provisional_id,released_contact_id,rejected_deal_id')
           .eq('account_id', args.automation.account_id)
           .eq('origin_message_id', args.context.inbound_message_id)
-          .eq('released_contact_id', args.contactId)
           .maybeSingle()
         if (historyError) throw historyError
-        if (resolved?.linked_at && resolved.removed_provisional_id) {
+        if (resolved?.rejected_deal_id) return 'deal already rejected by incoming decision'
+        if (resolved?.linked_at && resolved.removed_provisional_id && resolved.released_contact_id === args.contactId) {
           return 'deal already resolved by incoming link'
         }
       }

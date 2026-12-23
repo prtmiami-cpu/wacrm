@@ -160,4 +160,36 @@ describe('chat do site', () => {
     expect((await chatGET(req('GET', undefined, { 'x-visitor-token': token }), params(KEY_B))).status).toBe(401)
     expect((await chatPOST(req('POST', { text: 'oi' }), params())).status).toBe(401)
   })
+
+  it('RF-KOM-002d-D19: webchat registra recepção do servidor, sem aceitar horário do navegador ou da execução tardia', async () => {
+    const start = await chatPOST(req('POST', { action: 'start' }), params())
+    const { token } = await start.json()
+    const received = Date.parse('2026-12-22T12:00:00Z')
+    const now = vi.spyOn(Date, 'now').mockReturnValue(received)
+    try {
+      let resolveParams!: (value: { key: string }) => void
+      const delayedParams = new Promise<{ key: string }>((resolve) => { resolveParams = resolve })
+      const request = req('POST', {
+        text: 'Oi', client_id: 'abcdefgh2', timestamp: '2099-01-01T00:00:00Z',
+      }, { 'x-visitor-token': token })
+      const pending = chatPOST(request, { params: delayedParams })
+      now.mockReturnValue(received + 3600_000)
+      resolveParams({ key: KEY })
+      const result = await pending
+      expect(result.status).toBe(200)
+      const iso = new Date(received).toISOString()
+      expect(db.tables.messages[0]).toMatchObject({
+        created_at: iso, inbound_time_status: 'absent', inbound_time_source: 'server', inbound_occurred_at: iso,
+      })
+      expect((await result.json()).message.created_at).toBe(iso)
+      // Same client id is still replay, not a new occurrence evaluated
+      // against a later worker clock.
+      const replay = await chatPOST(req('POST', { text: 'Oi', client_id: 'abcdefgh2' }, { 'x-visitor-token': token }), params())
+      expect(replay.status).toBe(200)
+      expect(db.tables.messages).toHaveLength(1)
+      expect(db.tables.messages[0].inbound_occurred_at).toBe(iso)
+    } finally {
+      now.mockRestore()
+    }
+  })
 })

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto'
 import { parseAppSecrets } from '@/lib/whatsapp/webhook-signature'
+import { classifyInboundTime, inboundTimeFields, type InboundTime } from '@/lib/channels/inbound-time'
 
 // ------------------------------------------------------------
 // Webhook do Instagram (API do Instagram com login do Instagram).
@@ -52,6 +53,7 @@ export interface InstagramInboundMessage {
   contentType: InstagramContentType
   mediaUrl: string | null
   receivedAt: string
+  inboundTime: InboundTime
 }
 
 interface RawAttachment {
@@ -62,7 +64,7 @@ interface RawAttachment {
 interface RawMessaging {
   sender?: { id?: string }
   recipient?: { id?: string }
-  timestamp?: number
+  timestamp?: unknown
   message?: {
     mid?: string
     text?: string
@@ -96,7 +98,7 @@ function mapAttachmentType(type: string | undefined): InstagramContentType {
  * Extrai as mensagens novas do cliente. Ignora ecos (mensagens que a própria
  * empresa mandou), apagadas, leituras, reações e qualquer evento sem mid.
  */
-export function parseInstagramWebhook(body: InstagramWebhookBody): InstagramInboundMessage[] {
+export function parseInstagramWebhook(body: InstagramWebhookBody, serverReceivedAtMs: number): InstagramInboundMessage[] {
   if (!body || body.object !== 'instagram' || !Array.isArray(body.entry)) return []
   const out: InstagramInboundMessage[] = []
 
@@ -104,9 +106,13 @@ export function parseInstagramWebhook(body: InstagramWebhookBody): InstagramInbo
     for (const event of entry.messaging ?? []) {
       const msg = event.message
       const senderId = event.sender?.id
-      const businessId = event.recipient?.id ?? entry.id
-      if (!msg || !msg.mid || !senderId || !businessId) continue
-      if (msg.is_echo || msg.is_deleted) continue
+      const recipient = event.recipient?.id
+      if (recipient && entry.id && recipient !== entry.id) continue
+      const businessId = recipient ?? entry.id
+      if (!msg || typeof msg.mid !== 'string' || !msg.mid.trim()
+        || typeof senderId !== 'string' || !senderId.trim()
+        || typeof businessId !== 'string' || !businessId.trim()) continue
+      if (msg.is_echo === true || msg.is_deleted === true) continue
       // Mensagem para si mesmo (conta da empresa escrevendo para ela).
       if (senderId === businessId) continue
 
@@ -118,22 +124,26 @@ export function parseInstagramWebhook(body: InstagramWebhookBody): InstagramInbo
       const first = attachments[0]
       let contentType: InstagramContentType = 'text'
       let mediaUrl: string | null = null
-      let text = msg.text?.trim() ? msg.text : null
+      let text = typeof msg.text === 'string' && msg.text.trim() ? msg.text : null
 
       if (first) {
         contentType = mapAttachmentType(first.type)
-        mediaUrl = first.payload?.url ?? null
+        mediaUrl = typeof first.payload?.url === 'string' && first.payload.url.trim() ? first.payload.url : null
         if (contentType === 'text' && mediaUrl) {
           text = text ? `${text}\n${mediaUrl}` : mediaUrl
           mediaUrl = null
         }
       }
       if (!text && !mediaUrl) {
-        if (!msg.is_unsupported) continue
+        if (msg.is_unsupported !== true) continue
         text = '[mensagem do Instagram não suportada]'
       }
 
-      const ts = typeof event.timestamp === 'number' ? event.timestamp : entry.time
+      // entry.time describes the batch, not this customer's message. A
+      // present invalid event timestamp must never be replaced by it.
+      const inboundTime = classifyInboundTime({
+        timestamp: event.timestamp, unit: 'milliseconds', serverReceivedAtMs,
+      })
       out.push({
         businessId,
         senderId,
@@ -141,7 +151,8 @@ export function parseInstagramWebhook(body: InstagramWebhookBody): InstagramInbo
         text,
         contentType,
         mediaUrl,
-        receivedAt: new Date(typeof ts === 'number' ? ts : Date.now()).toISOString(),
+        receivedAt: inboundTimeFields(inboundTime, serverReceivedAtMs).created_at,
+        inboundTime,
       })
     }
   }

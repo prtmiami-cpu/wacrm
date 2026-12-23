@@ -17,6 +17,9 @@ const value = async (sql: string) =>
 let pendingBefore097: Awaited<ReturnType<typeof pending>>
 let legacyContact: string
 let legacyStage: string
+let legacyMultiple: { o: Awaited<ReturnType<typeof multiple>>; a: string; other: string }
+let legacyLink: Awaited<ReturnType<typeof linkCase>>
+let legacyOrphan: Awaited<ReturnType<typeof visibilityCase>>
 beforeAll(async () => {
   await db.exec(readFileSync('supabase/ci/incoming-fixture.sql', 'utf8'))
   const dir = 'supabase/migrations/'
@@ -41,6 +44,31 @@ beforeAll(async () => {
   await db.exec(readFileSync(dir + '096_incoming_contact_visibility.sql', 'utf8'))
   pendingBefore097 = await pending()
   await db.exec(readFileSync(dir + '097_incoming_accept_identity.sql', 'utf8'))
+  // Massas sintéticas da especificação anterior: a 099 preserva estes
+  // ciclos sem prova, porém jamais reconstrói predecessor por inferência.
+  const multi = await multiple()
+  await multi.send()
+  const a = await multi.analysisId()
+  await asUser(multi.u, async () => { await choose(a, multi.deal) })
+  const next = await ingest(multi, 'whatsapp', undefined, 'another')
+  const other = await value(`insert into incoming_analyses(account_id,conversation_id,cycle,
+    origin_channel,origin_message_id,duplicate,multiple_open)
+    select account_id,conversation_id,2,origin_channel,'${next.message_id}',true,true
+    from incoming_analyses where id='${a}' returning id`)
+  legacyMultiple = { o: multi, a, other }
+  legacyLink = await linkCase(false, false)
+  await legacyLink.source.send('second')
+  await db.exec(`insert into incoming_analyses(account_id,conversation_id,cycle,origin_channel,origin_message_id,duplicate)
+    select '${legacyLink.a}','${legacyLink.source.v}',2,'whatsapp',id,true from messages
+    where conversation_id='${legacyLink.source.v}' and message_id='second'`)
+  legacyOrphan = await visibilityCase()
+  await db.exec(`delete from incoming_analyses where id='${legacyOrphan.analysis}'`)
+
+  for (const file of readdirSync(dir)
+    .filter((n) => n.endsWith('.sql') && Number(n.slice(0, 3)) >= 98 && Number(n.slice(0, 3)) <= 102)
+    .sort()) {
+    await db.exec(readFileSync(dir + file, 'utf8'))
+  }
 }, 90000)
 afterAll(async () => {
   await db.close()
@@ -246,7 +274,8 @@ async function ingest(
   source = 'whatsapp',
   identity = { phone: '5550001', name: 'Ana' } as Record<string, string>,
   mid = 'first',
-  parent?: string
+  parent?: string,
+  inboundTime?: { inbound_time_status: 'valid'; inbound_time_source: 'provider'; inbound_occurred_at: string }
 ) {
   const message = {
     inbound_channel: source,
@@ -254,6 +283,7 @@ async function ingest(
     content_type: 'text',
     content_text: 'Oi',
     parent_id: parent,
+    ...inboundTime,
   }
   const { rows } = await db.query<{ result: { message_id: string | null } }>(
     'select ingest_chat_message($1,$2,$3,$4) as result',
@@ -753,14 +783,19 @@ for (const [testId, scenario] of [
   })
 }
 
-test('RF-KOM-001a-T07 recusa não inicia o ciclo futuro do 002d', async () => {
+test('RF-KOM-001a-T07 mensagem não elegível após recusa não inicia novo ciclo', async () => {
   const o = await pending()
   const query = `from incoming_analyses where account_id='${o.a}'`
   expect(
     await value(`select provisional_deal_id ${query} and not duplicate and target_deal_id is null`)
   ).toBe(o.deal)
   expect((await decide(o, o.deal, 'reject')).status).toBe(204)
-  await ingest(o, 'whatsapp', undefined, 'later')
+  const cutoff = await value(`select effective_rejected_at::text from incoming_decisions where deal_id='${o.deal}'`)
+  await ingest(o, 'whatsapp', undefined, 'later', undefined, {
+    inbound_time_status: 'valid',
+    inbound_time_source: 'provider',
+    inbound_occurred_at: cutoff,
+  })
   expect(await value(`select count(*) ${query}`)).toBe(1)
   expect(await value(`select count(*) from deals where account_id='${o.a}'`)).toBe(0)
 })
@@ -902,16 +937,18 @@ test('RF-KOM-001a-T19 ciclos distintos da mesma conversa mantêm decisões indep
   const o = await pending()
   const v = await value(`select conversation_id from deals where id='${o.deal}'`)
   expect((await decide(o, o.deal, 'reject')).status).toBe(204)
-  const next = await ingest(o, 'whatsapp', undefined, 'later')
+  await ingest(o, 'whatsapp', undefined, 'later')
   expect(await value(`select count(*) from incoming_analyses where conversation_id='${v}'`)).toBe(1)
-  // Somente massa de teste. O produto não abre outro ciclo (RF-KOM-002d).
-  const deal = id()
-  await db.exec(`insert into deals(id,account_id,user_id,contact_id,conversation_id,pipeline_id,stage_id,title)
-    select '${deal}',v.account_id,v.user_id,v.contact_id,v.id,p.id,s.id,'Segundo'
-    from conversations v join pipelines p on p.account_id=v.account_id
-    join pipeline_stages s on s.pipeline_id=p.id and s.kind='incoming' where v.id='${v}' limit 1;
-    insert into incoming_analyses(account_id,conversation_id,cycle,origin_channel,origin_message_id,duplicate,provisional_deal_id)
-    values ('${o.a}','${v}',2,'whatsapp','${next.message_id}',false,'${deal}')`)
+  const after = await value(`select (effective_rejected_at+interval '1 second')::text
+    from incoming_decisions where deal_id='${o.deal}'`)
+  const next = await ingest(o, 'whatsapp', undefined, 'eligible', undefined, {
+    inbound_time_status: 'valid',
+    inbound_time_source: 'provider',
+    inbound_occurred_at: after,
+  })
+  expect(await value(`select count(*) from incoming_analyses where conversation_id='${v}'`)).toBe(2)
+  const deal = await value(`select provisional_deal_id from incoming_analyses
+    where conversation_id='${v}' and cycle=2 and origin_message_id='${next.message_id}'`)
   expect((await decide(o, deal, 'reject')).status).toBe(204)
   expect(await rejectionHistory(o.a)).toEqual([
     { conversation_id: v, cycle: 1, deal_id: o.deal },
@@ -1115,17 +1152,9 @@ test('RF-KOM-001c-T06 rollback do ingresso múltiplo e nova tentativa', async ()
 })
 
 test('RF-KOM-001c-T07 mantém ciclos separados, sem reabrir nem escolher em ciclo anterior', async () => {
-  const o = await multiple()
-  await o.send()
-  const a = await o.analysisId()
-  await asUser(o.u, async () => {
-    await choose(a, o.deal)
-  })
-  const next = await ingest(o, 'whatsapp', undefined, 'another')
-  // Apenas massa de teste para um ciclo distinto.
-  const other =
-    await value(`insert into incoming_analyses(account_id,conversation_id,cycle,origin_channel,origin_message_id,duplicate,multiple_open)
- select account_id,conversation_id,2,origin_channel,'${next.message_id}',true,true from incoming_analyses where id='${a}' returning id`)
+  const { o, a, other } = legacyMultiple
+  expect(await value(`select predecessor_id from incoming_analyses where id='${other}'`)).toBeNull()
+  expect(await value(`select predates_cycle_tracking from incoming_analyses where id='${other}'`)).toBe(true)
   await asUser(o.u, async () => {
     await expect(choose(a, o.second, 1)).rejects.toMatchObject({ code: 'PT409' })
     expect((await choices(other)).selected).toBeNull()
@@ -1370,11 +1399,8 @@ test('RF-KOM-002b-T09 ciclo anterior e provisório recusado não permitem víncu
   const o = await linkCase(true, false)
   expect((await decide(o, o.old, 'reject')).status).toBe(204)
   expect((await o.post()).status).toBe(409)
-  const another = await linkCase(false, false)
-  await another.source.send('second')
-  await db.exec(`insert into incoming_analyses(account_id,conversation_id,cycle,origin_channel,origin_message_id,duplicate)
-    select '${another.a}','${another.source.v}',2,'whatsapp',id,true from messages
-    where conversation_id='${another.source.v}' and message_id='second'`)
+  const another = legacyLink
+  expect(await value(`select predecessor_id from incoming_analyses where conversation_id='${another.source.v}' and cycle=2`)).toBeNull()
   const before = await another.snapshot(true)
   expect((await another.post()).status).toBe(409)
   expect(await another.snapshot(true)).toEqual(before)
@@ -1436,9 +1462,23 @@ test('RF-KOM-002c-T05 recusa mantém pendência e preserva a origem', async () =
 
 test('RF-KOM-002c-T06 escolha pendente não libera o contato', async () => {
   const o = await visibilityCase()
-  const analysis = await laterAnalysis(o)
+  const p = await value(`select pipeline_id from deals where id='${o.deal}'`)
+  expect((await decide(o, o.deal, 'reject')).status).toBe(204)
+  const after = await value(`select (effective_rejected_at+interval '1 second')::text
+    from incoming_decisions where deal_id='${o.deal}'`)
+  const candidate = await value(`insert into deals(account_id,user_id,contact_id,pipeline_id,stage_id,title)
+    select '${o.a}','${o.u}','${o.c}','${p}',id,'Candidato' from pipeline_stages
+    where pipeline_id='${p}' and kind='normal' limit 1 returning id`)
+  await db.exec(`insert into deals(account_id,user_id,contact_id,pipeline_id,stage_id,title)
+    select '${o.a}','${o.u}','${o.c}','${p}',id,'Outro' from pipeline_stages
+    where pipeline_id='${p}' and kind='normal' limit 1`)
+  await ingest(o, 'whatsapp', undefined, 'eligible', undefined, {
+    inbound_time_status: 'valid', inbound_time_source: 'provider', inbound_occurred_at: after,
+  })
+  const analysis = await value(`select id from incoming_analyses where account_id='${o.a}' and cycle=2
+    and predecessor_id='${o.analysis}' and multiple_open`)
   await asUser(o.u, async () => {
-    expect(await choose(analysis, o.deal)).toBe(1)
+    expect(await choose(analysis, candidate)).toBe(1)
     expect(await visible(o.c)).toBe(0)
   })
 })
@@ -1465,7 +1505,10 @@ for (const distinct of [false, true]) {
       expect(await value(`select contact_id from conversations where id='${o.v}'`)).toBe(o.c)
     })
     await db.exec(`delete from deals where id='${target}'`)
-    await laterAnalysis(o)
+    // O vínculo não é recusa: a tentativa privilegiada de fabricar
+    // um ciclo futuro é rejeitada por D16; a visibilidade permanece.
+    await expect(laterAnalysis(o)).rejects.toMatchObject({ code: '23514' })
+    expect(await value(`select count(*) from incoming_analyses where account_id='${o.a}'`)).toBe(1)
     expect(await visible(o.c)).toBe(1)
   })
 }
@@ -1477,10 +1520,11 @@ test('RF-KOM-002c-T09 Entrada desativada mantém visibilidade imediata', async (
   expect(await value(`select count(*) from visible_contacts where account_id='${o.a}'`)).toBe(1)
 })
 
-test('RF-KOM-002c-T10 novo ciclo simulado não revoga aceite', async () => {
+test('RF-KOM-002c-T10 tentativa de novo ciclo sem recusa não revoga aceite', async () => {
   const o = await visibilityCase()
   expect((await decide(o, o.deal, 'accept')).status).toBe(200)
-  await laterAnalysis(o)
+  await expect(laterAnalysis(o)).rejects.toMatchObject({ code: '23514' })
+  expect(await value(`select count(*) from incoming_analyses where account_id='${o.a}'`)).toBe(1)
   expect(await visible(o.c)).toBe(1)
 })
 
@@ -1610,14 +1654,15 @@ async function acceptSnapshot(a: string) {
   return snapshot
 }
 
-test('RF-KOM-002c-T17 cascata da conversa preserva pendência e aceite retorna 409 sem efeitos', async () => {
+test('RF-KOM-002c-T17 exclusão da conversa preserva histórico, pendência e aceite retorna 409 sem efeitos', async () => {
   const o = await visibilityCase()
   await db.exec(`update profiles set account_role='agent' where user_id='${o.u}'`)
   await asUser(o.u, async () => {
     await db.exec(`update deals set conversation_id=null where id='${o.deal}';
       delete from conversations where id='${o.v}'`)
-    expect(await value(`select count(*) from incoming_analyses where id='${o.analysis}'`)).toBe(0)
-    expect(await value(`select origin_analysis_id from incoming_pending_contacts where contact_id='${o.c}'`)).toBeNull()
+    expect(await value(`select count(*) from incoming_analyses where id='${o.analysis}'`)).toBe(1)
+    expect(await value(`select live_conversation_id from incoming_analyses where id='${o.analysis}'`)).toBeNull()
+    expect(await value(`select origin_analysis_id from incoming_pending_contacts where contact_id='${o.c}'`)).toBe(o.analysis)
   })
   const before = await acceptSnapshot(o.a)
   expect((await decide(o, o.deal, 'accept')).status).toBe(409)
@@ -1647,7 +1692,6 @@ test('RF-KOM-002c-T19 prova incompleta ou contato do negócio divergente impede 
   for (const change of [
     `update deals set contact_id='${other.c}' where id='${o.deal}'`,
     `delete from incoming_pending_contacts where contact_id='${o.c}'`,
-    `delete from incoming_analyses where id='${o.analysis}'`,
   ]) {
     await db.exec('begin')
     try {
@@ -1659,6 +1703,15 @@ test('RF-KOM-002c-T19 prova incompleta ou contato do negócio divergente impede 
       await db.exec('rollback')
     }
   }
+  const intact = await acceptSnapshot(o.a)
+  await expect(db.exec(`delete from incoming_analyses where id='${o.analysis}'`))
+    .rejects.toMatchObject({ code: '23514' })
+  expect(await acceptSnapshot(o.a)).toEqual(intact)
+  const orphan = await acceptSnapshot(legacyOrphan.a)
+  // A perda antiga da análise não é reparada por inferência (D15/D16).
+  expect((await decide(legacyOrphan, legacyOrphan.deal, 'accept')).status).toBe(409)
+  expect(await acceptSnapshot(legacyOrphan.a)).toEqual(orphan)
+  expect(await visible(legacyOrphan.c)).toBe(0)
   expect((await decide(o, o.deal, 'accept')).status).toBe(200)
   expect(await visible(o.c)).toBe(1)
 })

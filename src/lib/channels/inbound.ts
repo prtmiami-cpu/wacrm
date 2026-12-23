@@ -3,6 +3,7 @@ import { isUniqueViolation } from '@/lib/contacts/dedupe'
 import { reopenClosedConversation } from '@/lib/conversations/reopen'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
 import type { Channel } from './types'
+import { inboundTimeFields, type InboundTime } from './inbound-time'
 
 // ------------------------------------------------------------
 // Entrada comum dos canais novos (Instagram, chat do site, formulário).
@@ -72,20 +73,21 @@ export async function findOrCreateChannelConversation(
   return { conversation: created as ConversationRow, created: true }
 }
 
-export interface InboundChannelMessage {
+export type InboundChannelMessage = {
   accountId: string
   ownerUserId: string
   contactId?: string
   identity?: Record<string, unknown>
-  channel: Channel
   /** ID do provedor (mid do Instagram) ou gerado por nós; chave de idempotência. */
   externalMessageId: string
   contentType?: 'text' | 'image' | 'video' | 'audio' | 'document'
   text: string | null
   mediaUrl?: string | null
   mediaType?: string | null
-  receivedAt?: string
-}
+} & (
+  | { channel: 'form'; receivedAt?: string }
+  | { channel: Exclude<Channel, 'form'>; inboundTime: InboundTime; serverReceivedAtMs: number }
+)
 
 export interface InboundResult {
   conversationId: string
@@ -113,7 +115,9 @@ export async function ingestInboundChannelMessage(
     media_url: input.mediaUrl ?? null,
     media_type: input.mediaType ?? null,
     message_id: input.externalMessageId,
-    created_at: input.receivedAt ?? new Date().toISOString(),
+    ...(input.channel === 'form'
+      ? { created_at: input.receivedAt ?? new Date().toISOString() }
+      : inboundTimeFields(input.inboundTime, input.serverReceivedAtMs)),
   }
   let conversation: ConversationRow
   let created: boolean
@@ -137,7 +141,10 @@ export async function ingestInboundChannelMessage(
     })
     if (error || !data) {
       console.error('[channels] inbound transaction failed', error?.code)
-      return null
+      // Durable deliveries must retain the event on transaction failure,
+      // including 409. A replay is represented by successful data with
+      // message_id=null, and is deliberately not treated as an error.
+      throw Object.assign(new Error('Channel inbound transaction failed'), { code: error?.code })
     }
     conversation = data.conversation
     created = data.conversation_created

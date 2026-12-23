@@ -37,10 +37,20 @@ interface PendingStatusRow {
 
 export const PENDING_STATUS_TTL_MS = 24 * 60 * 60 * 1000
 
+interface StatusPersistenceOptions {
+  /** Durable queue workers must not acknowledge a failed write. */
+  strict?: boolean
+}
+
+function persistenceFailure(options: StatusPersistenceOptions) {
+  if (options.strict) throw new Error('Message status persistence failed')
+}
+
 async function findAccountMessages(
   db: SupabaseClient,
   accountId: string,
   wamid: string,
+  options: StatusPersistenceOptions,
 ): Promise<AccountMessage[] | null> {
   const { data, error } = await db
     .from('messages')
@@ -49,6 +59,7 @@ async function findAccountMessages(
     .eq('conversations.account_id', accountId)
 
   if (error) {
+    persistenceFailure(options)
     console.error('[message-status] message lookup failed:', error.message)
     return null
   }
@@ -60,6 +71,7 @@ async function advanceMessages(
   rows: AccountMessage[],
   status: string,
   failure: MessageStatusFailure | null,
+  options: StatusPersistenceOptions,
 ): Promise<AdvancedMessage[]> {
   const ids = rows
     .filter((row) => canAdvanceMessageStatus(row.status, status))
@@ -81,6 +93,7 @@ async function advanceMessages(
     .select('id, conversation_id')
 
   if (error) {
+    persistenceFailure(options)
     console.error('[message-status] status update failed:', error.message)
     return []
   }
@@ -91,6 +104,7 @@ async function storePendingStatus(
   db: SupabaseClient,
   accountId: string,
   incoming: IncomingMessageStatus,
+  options: StatusPersistenceOptions,
 ): Promise<void> {
   const { error } = await db.from('pending_message_statuses').upsert(
     {
@@ -105,6 +119,7 @@ async function storePendingStatus(
     { onConflict: 'account_id,wamid,status', ignoreDuplicates: true },
   )
   if (error) {
+    persistenceFailure(options)
     console.error('[message-status] parking early status failed:', error.message)
     return
   }
@@ -122,6 +137,7 @@ export async function applyPendingMessageStatuses(
   db: SupabaseClient,
   accountId: string,
   wamid: string,
+  options: StatusPersistenceOptions = {},
 ): Promise<AdvancedMessage[]> {
   if (!wamid) return []
 
@@ -132,13 +148,14 @@ export async function applyPendingMessageStatuses(
     .eq('wamid', wamid)
 
   if (error) {
+    persistenceFailure(options)
     console.error('[message-status] early status lookup failed:', error.message)
     return []
   }
   const parked = (pending ?? []) as PendingStatusRow[]
   if (parked.length === 0) return []
 
-  const rows = await findAccountMessages(db, accountId, wamid)
+  const rows = await findAccountMessages(db, accountId, wamid, options)
   if (!rows || rows.length === 0) return []
 
   const advanced: AdvancedMessage[] = []
@@ -157,7 +174,7 @@ export async function applyPendingMessageStatuses(
             details: failed.error_details,
           }
         : null
-    advanced.push(...(await advanceMessages(db, [row], target, failure)))
+    advanced.push(...(await advanceMessages(db, [row], target, failure, options)))
   }
 
   const { error: clearError } = await db
@@ -166,6 +183,7 @@ export async function applyPendingMessageStatuses(
     .eq('account_id', accountId)
     .eq('wamid', wamid)
   if (clearError) {
+    persistenceFailure(options)
     console.error('[message-status] clearing applied early statuses failed:', clearError.message)
   }
 
@@ -176,14 +194,15 @@ export async function applyMessageStatus(
   db: SupabaseClient,
   accountId: string,
   incoming: IncomingMessageStatus,
+  options: StatusPersistenceOptions = {},
 ): Promise<AdvancedMessage[]> {
   if (!isMessageStatus(incoming.status)) return []
-  const rows = await findAccountMessages(db, accountId, incoming.wamid)
+  const rows = await findAccountMessages(db, accountId, incoming.wamid, options)
   if (!rows) return []
   if (rows.length > 0) {
-    return advanceMessages(db, rows, incoming.status, incoming.failure)
+    return advanceMessages(db, rows, incoming.status, incoming.failure, options)
   }
 
-  await storePendingStatus(db, accountId, incoming)
-  return applyPendingMessageStatuses(db, accountId, incoming.wamid)
+  await storePendingStatus(db, accountId, incoming, options)
+  return applyPendingMessageStatuses(db, accountId, incoming.wamid, options)
 }

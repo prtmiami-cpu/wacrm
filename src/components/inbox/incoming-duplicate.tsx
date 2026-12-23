@@ -22,18 +22,19 @@ type Reference = {
 export function IncomingDuplicate({
   conversationId,
   resyncToken,
-  hasInbound,
+  inboundRevision,
 }: {
   conversationId: string;
   resyncToken: number;
-  hasInbound: boolean;
+  inboundRevision: string;
 }) {
   const { accountRole } = useAuth();
   const linkText = useTranslations("Inbox.incomingLink");
   const [reference, setReference] = useState<Reference | null>(null);
 
-  // A primeira mensagem pode chegar com o chat aberto. O INSERT e a análise
-  // ficam visíveis juntos após o commit. As demais mensagens não exigem consulta.
+  // Primeiro ingresso ou retorno elegível podem chegar com o chat aberto.
+  // O INSERT e a nova análise ficam visíveis juntos após o commit; a revisão
+  // muda mesmo quando já existiam mensagens recebidas neste chat.
   useEffect(() => {
     let active = true;
     const query = createClient()
@@ -41,7 +42,7 @@ export function IncomingDuplicate({
       .select(
         "id,duplicate,linked_deal_id,multiple_open,target_deal_id,target:deals!analysis_target(title),provisional:deals!incoming_analyses_account_id_provisional_deal_id_fkey(status,stage:pipeline_stages(kind))"
       )
-      .eq("conversation_id", conversationId)
+      .eq("live_conversation_id", conversationId)
       .order("cycle", { ascending: false })
       .limit(1)
       .maybeSingle<Reference>();
@@ -51,7 +52,7 @@ export function IncomingDuplicate({
     return () => {
       active = false;
     };
-  }, [conversationId, resyncToken, hasInbound]);
+  }, [conversationId, resyncToken, inboundRevision]);
 
   if (!reference) return null;
   if (reference.linked_deal_id)

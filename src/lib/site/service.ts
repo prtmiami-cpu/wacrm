@@ -5,6 +5,7 @@ import {
   ingestInboundChannelMessage,
   resolveOwnerUserId,
 } from '@/lib/channels/inbound'
+import { classifyInboundTime } from '@/lib/channels/inbound-time'
 import {
   formatFormMessage,
   generateVisitorToken,
@@ -166,7 +167,8 @@ export async function postVisitorMessage(
   site: SiteChannelRow,
   session: WebchatSessionRow,
   text: string,
-  clientMessageId?: string | null,
+  clientMessageId: string | null,
+  serverReceivedAtMs: number,
 ) {
   const ownerUserId = await resolveOwnerUserId(db, site.account_id, site.created_by)
   if (!ownerUserId) return null
@@ -180,6 +182,10 @@ export async function postVisitorMessage(
     channel: 'webchat',
     externalMessageId: `webchat_${session.id}_${safeClientId}`,
     text,
+    // There is no provider timestamp in the webchat contract: the visitor
+    // cannot choose it. Use the server instant captured at route entry.
+    inboundTime: classifyInboundTime({ unit: 'milliseconds', serverReceivedAtMs }),
+    serverReceivedAtMs,
   })
   if (!result) return null
   await db

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   applyMessageStatus,
@@ -8,7 +8,7 @@ import {
 
 type Row = Record<string, unknown>
 
-function fakeDb(tables: Record<string, Row[]>) {
+function fakeDb(tables: Record<string, Row[]>, failure?: {table: string; action: string}) {
   const columnOf = (column: string) =>
     column === 'conversations.account_id' ? 'account_id' : column
 
@@ -31,6 +31,7 @@ function fakeDb(tables: Record<string, Row[]>) {
         return builder
       },
       upsert(row: Row, options: { onConflict: string }) {
+        if (failure?.table === table && failure.action === 'upsert') return Promise.resolve({ error: { message: 'test database error' } })
         const keys = options.onConflict.split(',')
         const exists = rows().some((r) => keys.every((k) => r[k] === row[k]))
         if (!exists) rows().push({ created_at: new Date().toISOString(), ...row })
@@ -52,7 +53,8 @@ function fakeDb(tables: Record<string, Row[]>) {
         filters.push((row) => String(row[column]) < value)
         return builder
       },
-      then(resolve: (result: { data: Row[]; error: null }) => unknown) {
+      then(resolve: (result: { data: Row[] | null; error: {message: string} | null }) => unknown) {
+        if (failure?.table === table && failure.action === action.kind) return Promise.resolve({data:null,error:{message:'test database error'}}).then(resolve)
         const hit = matching()
         if (action.kind === 'update') hit.forEach((row) => Object.assign(row, action.patch))
         if (action.kind === 'delete') tables[table] = rows().filter((row) => !hit.includes(row))
@@ -195,4 +197,22 @@ describe('applyPendingMessageStatuses', () => {
     expect(tables.messages[0].status).toBe('sent')
     expect(tables.pending_message_statuses).toHaveLength(1)
   })
+})
+
+// RF-KOM-002d D12/D18: acknowledgement must not consume a failed status write.
+it.each([{table:'messages',action:'select'},{table:'messages',action:'update'},{table:'pending_message_statuses',action:'upsert'}])('durable mode propagates $table $action failures', async (failure) => {
+  const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    const tables: Record<string, Row[]> = {messages: failure.table === 'messages' ? [message()] : []}
+    await expect(applyMessageStatus(fakeDb(tables,failure),'acc-1',status(),{strict:true})).rejects.toThrow('Message status persistence failed')
+  } finally {quiet.mockRestore()}
+})
+
+it('D12 keeps parked status if the accompanying status write fails', async () => {
+  const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    const tables: Record<string, Row[]> = {messages:[message()],pending_message_statuses:[{account_id:'acc-1',wamid:'wamid.1',status:'read',error_code:null}]}
+    await expect(applyPendingMessageStatuses(fakeDb(tables,{table:'messages',action:'update'}),'acc-1','wamid.1',{strict:true})).rejects.toThrow('Message status persistence failed')
+    expect(tables.pending_message_statuses).toHaveLength(1)
+  } finally {quiet.mockRestore()}
 })

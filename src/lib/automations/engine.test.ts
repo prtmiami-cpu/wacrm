@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
     ownedCustomField: null as { id: string } | null,
     /** Row the account-scoped `conversations` lookup resolves. */
     links: [] as Record<string, unknown>[],
+    automaticDeals: [] as Record<string, unknown>[],
     createdDeals: [] as unknown[],
     createdForMessage: null as string | null,
     ownedConversation: null as { id: string } | null,
@@ -92,6 +93,9 @@ vi.mock("./admin-client", () => {
       }
       // ownership guard / condition read
       return { data: state.owned, error: null };
+    }
+    if (table === "incoming_automatic_deals") {
+      return { data: one(state.automaticDeals.filter((r) => matches(r, ops.filters))), error: null };
     }
     if (table === "incoming_analyses") {
       return { data: one(state.links.filter((r) => matches(r, ops.filters))), error: null };
@@ -211,6 +215,7 @@ beforeEach(() => {
   h.state.owned = null;
   h.state.ownedCustomField = null;
   h.state.links = [];
+  h.state.automaticDeals = [];
   h.state.createdDeals = [];
   h.state.createdForMessage = null;
   h.state.ownedConversation = null;
@@ -318,6 +323,42 @@ describe("runAutomationsForTrigger — tenant isolation", () => {
     expect(JSON.stringify(h.state.logUpdates).match(/deal already resolved by incoming link/g)).toHaveLength(2);
     expect(h.state.createdDeals).toEqual([]);
     await dispatch("later");
+    expect(h.state.createdDeals).toMatchObject([{ contact_id: "c1", account_id: ACCOUNT }]);
+  });
+
+  it("RF-KOM-002d D11 preserves auto-created and rejected origins, not independent events", async () => {
+    h.state.owned = { id: "c1" };
+    h.state.automations = [automationWithUpdateStep()];
+    h.state.steps = [{
+      ...updateStep(), step_type: "create_deal",
+      step_config: { pipeline_id: "p", stage_id: "s", title: "Order" },
+    }];
+    h.state.automaticDeals = [
+      { account_id: ACCOUNT, origin_message_id: "normal-deleted", deal_id: "deleted" },
+      { account_id: "foreign", origin_message_id: "independent", deal_id: "foreign" },
+    ];
+    h.state.links = [
+      { account_id: ACCOUNT, origin_message_id: "rejected", rejected_deal_id: "rejected-deal" },
+      { account_id: "foreign", origin_message_id: "independent", rejected_deal_id: "foreign" },
+    ];
+    for (const inbound_message_id of ["normal-deleted", "rejected"]) {
+      await resumePendingExecution({
+        id: "pending", account_id: ACCOUNT, user_id: "u1", automation_id: "a1",
+        contact_id: "c1", log_id: "log1", branch: null, parent_step_id: null,
+        next_step_position: 0, context: { inbound_message_id },
+      });
+      await runAutomationsForTrigger({
+        accountId: ACCOUNT, triggerType: "new_message_received",
+        contactId: "c1", context: { inbound_message_id },
+      });
+    }
+    expect(h.state.createdDeals).toEqual([]);
+    expect(JSON.stringify(h.state.logUpdates).match(/deal already created by incoming origin/g)).toHaveLength(2);
+    expect(JSON.stringify(h.state.logUpdates).match(/deal already rejected by incoming decision/g)).toHaveLength(2);
+    await runAutomationsForTrigger({
+      accountId: ACCOUNT, triggerType: "new_message_received",
+      contactId: "c1", context: { inbound_message_id: "independent" },
+    });
     expect(h.state.createdDeals).toMatchObject([{ contact_id: "c1", account_id: ACCOUNT }]);
   });
 

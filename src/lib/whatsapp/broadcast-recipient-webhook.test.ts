@@ -178,3 +178,28 @@ describe('flagBroadcastReply', () => {
     expect(updates[0].patch).toEqual({ status: 'replied', replied_at: NOW.toISOString() });
   });
 });
+
+describe('RF-KOM-002d D12 — durable broadcast status', () => {
+  it('limits status changes to the account verified by the worker', async () => {
+    const rows = [
+      {id:'r-a',account_id:'acc-a',whatsapp_message_id:'same-id',status:'sent'},
+      {id:'r-b',account_id:'acc-b',whatsapp_message_id:'same-id',status:'sent'},
+    ];
+    const db = {
+      from() {
+        const predicates: ((row: typeof rows[number])=>boolean)[]=[];
+        let patch: {status?: string}|undefined;
+        const builder = {
+          select() {return builder},
+          eq(column:string,value:string) {predicates.push(row=>row[column==='broadcasts.account_id'?'account_id':column as keyof typeof rows[number]]===value);return builder},
+          in(column:string,values:string[]) {predicates.push(row=>values.includes(row[column as keyof typeof rows[number]]));return builder},
+          update(value: {status?:string}) {patch=value;return builder},
+          then(resolve:(response:{data: typeof rows;error:null})=>unknown) {const matching=rows.filter(row=>predicates.every(p=>p(row)));if(patch)matching.forEach(row=>Object.assign(row,patch));return Promise.resolve({data:matching,error:null}).then(resolve)},
+        };
+        return builder;
+      },
+    } as unknown as SupabaseClient;
+    await expect(applyBroadcastRecipientStatus(db,{whatsappMessageId:'same-id',status:'delivered',occurredAt:'2026-12-20T12:00:00Z',failure:null},'acc-a')).resolves.toBe('updated');
+    expect(rows.map(row=>row.status)).toEqual(['delivered','sent']);
+  });
+});
