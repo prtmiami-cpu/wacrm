@@ -305,3 +305,166 @@ Em cada fase, usuário admin da conta A e da conta B: B tenta listar, ler, criar
 Ficam fora: sugestões da IA além do que o Kommo faz, previsão de vendas, app nativo. Cada uma exige nova revisão SDD.
 
 Aprovada em 20/12/2026. Fase 1 liberada; fases 2 e 3 seguem a ordem acima.
+
+## RF-KOM-002d — ratificação de D17–D20 (22/12/2026)
+
+Aprovação explícita do responsável pelo produto, no Passo 0-B, sobre a base
+`35fc64b8494858527649db64ff613eaa14900e61`. Os contratos abaixo são
+normativos. O registro não significa que estejam implementados ou homologados.
+Preservar os contratos anteriores, migrations 089–097 e as regressões. As
+definições formais ainda ausentes ou ambíguas de D9–D16 dependem de ratificação
+antes de implementar qualquer comportamento que dependa delas (SDD-16).
+
+### D17 — Reserva expirada não finaliza.
+`finish_meta()` valida identidade do evento, identidade da reserva, validade
+temporal da reserva e estado atual do evento. Reserva vencida não confirma,
+mesmo sem nova reserva. Trabalhador substituído não confirma. Rollback e
+idempotência garantidos.
+
+**Aceite:** dado um evento reservado, quando houver finalização, então somente
+uma reserva vigente e legítima pode produzi-la; reserva vencida, substituída
+ou estado incompatível não confirma. Concorrência, rollback e reentrega devem
+preservar a recuperação e não produzir efeito comercial duplicado.
+
+### D18 — Falhas permanentes.
+Limite configurável e documentado de tentativas. Ao atingir: estado `blocked`
+persistente, evento preservado, alerta consultável (não `console.error`), próximos
+eventos do mesmo fluxo aguardam, outros fluxos continuam. Retomada exige
+autorização auditada. Descarte exige autorização humana explícita e trilha.
+Sem ultrapassagem automática.
+
+**Aceite:** dado um fluxo que atinja o limite, quando o evento for bloqueado,
+então o evento e o alerta persistem e o fluxo não ultrapassa automaticamente
+o bloqueio. Fluxos independentes continuam. A intervenção deve ser explícita,
+autorizada e auditada, preservando o isolamento por conta.
+
+### D19 — Plausibilidade temporal.
+Três canais (WhatsApp, Instagram, chat do site). Timestamp parcialmente
+numérico, negativo, fora do intervalo ou futuro > 5 min é inválido. Ausente
+→ recebimento do servidor. Presente mas inválido → SEM fallback silencioso.
+Limite inferior por ativação comprovada somente com registro confiável; não
+inventar data. Evitar `RangeError`. Registrar fonte temporal.
+
+**Aceite:** dada uma mensagem em qualquer canal, quando classificar a origem
+temporal, então distinguir timestamp válido, ausente e presente inválido;
+somente ausente utiliza recebimento do servidor. Rejeitar o futuro acima da
+tolerância de cinco minutos e não inferir data de ativação. Um timestamp
+presente inválido não inicia ciclo. A classificação temporal não decide,
+isoladamente, a elegibilidade comercial ou a associação histórica.
+
+### D20 — Ordenação da recusa.
+Serializar ingestão e decisão de recusa pelo mesmo bloqueio transacional da
+conversa/fluxo. Registrar a decisão efetiva na operação. Mensagens
+concorrentes aguardam. Mensagem anterior ou simultânea à recusa não abre
+ciclo; só posteriores. Não depender exclusivamente de constraint trigger
+diferido. Commit timestamp é corroboração, não dependência única (VACUUM
+remove; track_commit_timestamp exige reinício).
+
+**Aceite:** dada uma recusa e uma mensagem concorrentes, quando as operações
+forem ordenadas, então não pode abrir ciclo com mensagem anterior ou
+simultânea à decisão efetiva. Testar rollback, igualdade, recuperação e o
+comportamento com track_commit_timestamp desligado em ambiente descartável.
+A implementação do corte e da relação entre ciclos depende das definições
+ratificadas de D9 e D14.
+
+## RF-KOM-002d — ratificação de D9–D16 (22/12/2026)
+
+O responsável pelo produto ratificou expressamente D9–D16 conforme o checkpoint
+privado G0B-D19-PARCIAL (SHA-256
+`371df0fd82f2e56b8603eba49df10936e1edcad45bbe66cc2b8232b3c944882b`).
+As regras D1–D8 e as quatro situações comerciais de D10 permanecem preservadas.
+Estas definições não pretendem reproduzir documentos históricos indisponíveis.
+
+- **D9:** após recusa confirmada, exclusivamente a primeira mensagem elegível e
+  estritamente posterior abre uma nova análise associada; repetição,
+  continuação, mensagens anteriores ou simultâneas à decisão não iniciam novo
+  ciclo. Sem associação comprovável, não inferir origem.
+- **D10:** ratifica-se a identidade do ID com os quatro cenários já estipulados:
+  nenhum negócio/Entrada ativa, um aberto, múltiplos abertos, nenhum
+  negócio/Entrada desativada. Nenhuma alteração de regra.
+- **D11:** a precedência da criação automática para o evento de origem impede
+  recriação ou duplicidade pelo mesmo evento na retomada/reentrega de
+  `create_deal`; eventos independentes mantêm elegibilidade.
+- **D12:** reconhecer o webhook recebido somente após gravação durável.
+  Diferenciar recebimento, processamento comercial e confirmação externa;
+  processar a sequência por fluxo da mesma conta/canal/conversa ou identidade
+  externa canônica comprovada; reentrega é idempotente; falhas preservam a
+  recuperação. Não inferir identidades históricas; quando identidade de fluxo
+  ainda não estiver comprovada, não agrupar arbitrariamente eventos de contas
+  ou conversas diferentes. Reservas e tratamento de falha seguem D17/D18.
+- **D13:** estender a política D19 ao corte temporal de retorno depois de
+  recusa; ausência utiliza recebimento real do servidor e nunca o horário do
+  trabalhador; inválido não inicia novo ciclo. Preservar a fonte temporal sem
+  inferência de ativação.
+- **D14:** o ponto de ordenação é o instante efetivo gravado na operação após
+  obter o bloqueio transacional comum; só uma decisão confirmada é eficaz.
+  Mensagem anterior/igual fica excluída, mensagem confiável posterior pode ser
+  elegível mesmo se entregue com atraso; não confundir instante efetivo com
+  início da transação ou horário exato do commit. No intervalo entre operação
+  e commit, vale o instante efetivo após obtenção do bloqueio, condicionado à
+  confirmação da decisão, conforme a definição ratificada do checkpoint.
+- **D15:** preservar análises, recusas e associação histórica comprovada após
+  exclusão operacional; não reconstruir relações ausentes por inferência.
+- **D16:** novo ciclo exige predecessor/associação válida, imutável e da mesma
+  conta, com integridade no próprio banco, preservação histórica e rollback.
+
+### Aceite da execução
+Dado um webhook autenticado com eventos elegíveis, quando o lote for recebido,
+então seu aceite HTTP sucede a persistência atômica dos eventos. Reentrega
+não cria uma segunda identidade de evento. Fluxos independentes avançam
+separadamente. Reserva de trabalho impede que outro trabalhador reserve o
+mesmo item enquanto válida; expiração ou substituição invalida a confirmação.
+A idempotência da confirmação da fila não prova, por si só, exatamente uma
+execução de efeitos externos. A persistência da mensagem e o processamento
+comercial são validados separadamente do reconhecimento do transporte.
+
+### Operação local da fila (D12, D17 e D18)
+
+- Limite padrão de 5 tentativas, configurável de 1 a 20 por administrador da
+  conta via `configure_meta_attempts`. O limite é capturado ao admitir cada
+  evento; mudança de configuração não reinicia eventos existentes.
+- Reserva de 120 segundos, trabalhador identificado e token de reserva
+  exclusivo; o cron solicita um item por vez e tem limite de execução de 60
+  segundos. Nova tentativa não terminal aguarda 30 segundos.
+- Para intervenção, o administrador autenticado consulta os incidentes
+  não resolvidos de sua conta em `meta_inbound_alerts`. Após diagnosticar
+  a causa, chama `resolve_meta_block` com o ID do evento, ação `resume` e
+  justificativa; apenas se houver decisão humana explícita, ação `discard`
+  com confirmação verdadeira e justificativa. A trilha preserva o ator,
+  ação, motivo, horário e tentativas acumuladas. O service role não decide
+  em nome do administrador. O alerta é resolvido na mesma transação da ação.
+- Não publicar o cron nesta etapa. O agendamento local é de um minuto e
+  a autenticação usa CRON_SECRET ou AUTOMATION_CRON_SECRET conforme o contrato
+  de cron existente. A disponibilidade real da frequência depende do plano
+  de hospedagem; exige verificação antes de publicação.
+- O armazenamento durável da entrega não constitui promessa de execução
+  exatamente uma vez de efeitos externos não transacionais. O ingresso da
+  mensagem e a criação comercial são protegidos pela transação de banco;
+  integrações secundárias legadas têm seus próprios contratos.
+
+### Auditoria de fechamento local — 23/12/2026 (RF-KOM-002d)
+
+A candidata CP02 (2.274 testes informados) foi recuperada integralmente, com
+manifesto validado e restauração sobre `35fc64b8494858527649db64ff613eaa14900e61`.
+As bancas reproduziram e corrigiram problemas de escopo da conta em eventos
+Instagram/template/status/campanha, confirmação indevida após falha de
+gravação, comprovação da identidade original no vínculo e inversão de
+bloqueios entre vínculo, recusa e ingresso. A consulta do chat utiliza a
+referência operacional da conversa e revisita a análise quando muda a
+sequência de mensagens recebidas. Nenhuma alteração nas migrations 089–097.
+
+Evidências: 2.290/2.290 testes em 219 arquivos; lint sem erros e 39 avisos;
+typecheck e build aprovados; contraprova concorrente nativa PostgreSQL 16.16
+retornou vínculo 200, recusa 409 e mensagem preservada, sem deadlock. O build
+foi iniciado localmente e exercitado em Chromium, PostgREST 14.2 e PostgreSQL
+16.16 com `track_commit_timestamp=off`: entrada, recusa (204), histórico,
+reentrega, mensagem elegível no mesmo chat, novo provisório, aceite (200),
+visibilidade permanente e isolamento da segunda conta. Autenticação por
+fixture, sem transporte Realtime real; migrations vetoriais 030/032/053
+não aplicadas no ensaio visual (a suíte Vitest completa incluiu os testes
+existentes de IA). Não houve envio externo, merge ou deploy.
+
+A ordenação efetiva ratificada em D14 não depende de
+`track_commit_timestamp` (migration 098). A configuração do Supabase e
+a frequência/autorização do cron no ambiente de destino não foram
+verificadas. Homologação operacional publicada permanece pendente.

@@ -30,6 +30,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ key:
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ key: string }> }) {
+  const serverReceivedAtMs = Date.now()
   const { key } = await params
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
   const isStart = body?.action === 'start'
@@ -59,7 +60,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ key
     session,
     text,
     typeof body?.client_id === 'string' ? body.client_id : null,
-  )
+    serverReceivedAtMs,
+  ).catch(() => null)
   if (!result) return json(origin, { error: 'Não foi possível enviar' }, 500)
   return json(origin, {
     ok: true,
@@ -70,7 +72,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ key
           content_text: text,
           media_url: null,
           content_type: 'text',
-          created_at: new Date().toISOString(),
+          created_at: new Date(serverReceivedAtMs).toISOString(),
         })
       : null,
   })

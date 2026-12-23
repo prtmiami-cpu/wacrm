@@ -20,11 +20,9 @@
  * button (the legacy fallback, intentionally preserved).
  *
  * ─── Multi-tenant note ────────────────────────────────────────────
- * `meta_template_id` is globally unique per WABA — the lookup doesn't
- * filter by user_id. If two wacrm tenants somehow ended up with the
- * same id (impossible in practice, but a theoretical race during
- * cross-tenant moves), the handler updates both rows and logs a
- * warning so operators can investigate.
+ * `meta_template_id` is unique per WABA. Durable worker updates and
+ * fallback inserts are limited to the tenant confirmed for the signed
+ * envelope, even if a different account retains the same historical id.
  *
  * ─── Unknown templates (issue #534) ───────────────────────────────
  * A template created directly in Meta Business Manager has no local
@@ -95,6 +93,21 @@ const DEFAULT_TEMPLATE_LANGUAGE = 'en_US'
 /** Postgres unique_violation — the row appeared between our UPDATE and INSERT. */
 const PG_UNIQUE_VIOLATION = '23505'
 
+interface TemplatePersistenceOptions {
+  /** Account independently verified by the durable queue worker. */
+  expectedAccountId?: string
+}
+
+function persistenceFailure(options: TemplatePersistenceOptions) {
+  if (options.expectedAccountId) throw new Error('Template event persistence failed')
+}
+
+function templateUpdate(supabase: SupabaseClient, update: Record<string, unknown>, metaTemplateId: string, options: TemplatePersistenceOptions) {
+  let query = supabase.from('message_templates').update(update).eq('meta_template_id', metaTemplateId)
+  if (options.expectedAccountId) query = query.eq('account_id', options.expectedAccountId)
+  return query.select('id')
+}
+
 /**
  * Dispatch a single change record to the matching handler. Returns
  * silently on unrecognised fields — the caller already pre-filtered
@@ -107,6 +120,7 @@ export async function handleTemplateWebhookChange(
   // the admin client and exposes it as `any`. Type as the generic
   // SupabaseClient here so this module is testable in isolation.
   supabase: SupabaseClient,
+  options: TemplatePersistenceOptions = {},
 ): Promise<void> {
   switch (change.field) {
     case 'message_template_status_update':
@@ -114,6 +128,7 @@ export async function handleTemplateWebhookChange(
         change.value as TemplateStatusUpdateValue,
         supabase,
         change.wabaId,
+        options,
       )
       return
     case 'message_template_quality_update':
@@ -121,6 +136,7 @@ export async function handleTemplateWebhookChange(
         change.value as TemplateQualityUpdateValue,
         supabase,
         change.wabaId,
+        options,
       )
       return
     case 'message_template_components_update':
@@ -135,12 +151,14 @@ async function handleStatusUpdate(
   value: TemplateStatusUpdateValue,
   supabase: SupabaseClient,
   wabaId: string | undefined,
+  options: TemplatePersistenceOptions,
 ): Promise<void> {
   const metaTemplateId =
     value.message_template_id !== undefined
       ? String(value.message_template_id)
       : null
   if (!metaTemplateId || !value.event) {
+    persistenceFailure(options)
     console.warn(
       '[template-webhook] status update missing message_template_id or event:',
       value,
@@ -167,13 +185,11 @@ async function handleStatusUpdate(
     update.submission_error = null
   }
 
-  const { data, error } = await supabase
-    .from('message_templates')
-    .update(update)
-    .eq('meta_template_id', metaTemplateId)
-    .select('id')
+  const runUpdate = () => templateUpdate(supabase, update, metaTemplateId, options)
+  const { data, error } = await runUpdate()
 
   if (error) {
+    persistenceFailure(options)
     console.error(
       '[template-webhook] status update failed for meta_template_id',
       metaTemplateId,
@@ -189,13 +205,9 @@ async function handleStatusUpdate(
       language: value.message_template_language,
       wabaId,
       fields: update,
-      retryUpdate: () =>
-        supabase
-          .from('message_templates')
-          .update(update)
-          .eq('meta_template_id', metaTemplateId)
-          .select('id'),
+      retryUpdate: runUpdate,
       supabase,
+      options,
     })
     return
   }
@@ -210,12 +222,14 @@ async function handleQualityUpdate(
   value: TemplateQualityUpdateValue,
   supabase: SupabaseClient,
   wabaId: string | undefined,
+  options: TemplatePersistenceOptions,
 ): Promise<void> {
   const metaTemplateId =
     value.message_template_id !== undefined
       ? String(value.message_template_id)
       : null
   if (!metaTemplateId) {
+    persistenceFailure(options)
     console.warn(
       '[template-webhook] quality update missing message_template_id:',
       value,
@@ -230,16 +244,12 @@ async function handleQualityUpdate(
       : null
 
   const update = { quality_score: score }
-  const runUpdate = () =>
-    supabase
-      .from('message_templates')
-      .update(update)
-      .eq('meta_template_id', metaTemplateId)
-      .select('id')
+  const runUpdate = () => templateUpdate(supabase, update, metaTemplateId, options)
 
   const { data, error } = await runUpdate()
 
   if (error) {
+    persistenceFailure(options)
     console.error(
       '[template-webhook] quality update failed for meta_template_id',
       metaTemplateId,
@@ -260,6 +270,7 @@ async function handleQualityUpdate(
       fields: update,
       retryUpdate: runUpdate,
       supabase,
+      options,
     })
   }
 }
@@ -279,6 +290,7 @@ interface StubParams {
     error: { message: string } | null
   }>
   supabase: SupabaseClient
+  options: TemplatePersistenceOptions
 }
 
 /**
@@ -295,16 +307,18 @@ interface StubParams {
  * components arrive on the next manual sync.
  */
 async function createStubForUnknownTemplate(p: StubParams): Promise<void> {
-  const { kind, metaTemplateId, name, wabaId, supabase } = p
+  const { kind, metaTemplateId, name, wabaId, supabase, options } = p
   const where = `meta_template_id ${metaTemplateId} (${name ?? 'unnamed'}), WABA ${wabaId ?? 'unknown'}`
 
   if (!wabaId) {
+    persistenceFailure(options)
     console.warn(
       `[template-webhook] ${kind} for unknown template ${where} — no WABA id on the webhook entry, cannot resolve the account; run "Sync from Meta".`,
     )
     return
   }
   if (!name) {
+    persistenceFailure(options)
     console.warn(
       `[template-webhook] ${kind} for unknown template ${where} — event has no message_template_name, cannot create a stub row; run "Sync from Meta".`,
     )
@@ -317,6 +331,7 @@ async function createStubForUnknownTemplate(p: StubParams): Promise<void> {
     .eq('waba_id', wabaId)
 
   if (configError) {
+    persistenceFailure(options)
     console.error(
       `[template-webhook] ${kind} for unknown template ${where} — whatsapp_config lookup failed:`,
       configError.message,
@@ -325,6 +340,7 @@ async function createStubForUnknownTemplate(p: StubParams): Promise<void> {
   }
   const rows = (configs ?? []) as { account_id: string; user_id: string }[]
   if (rows.length !== 1) {
+    persistenceFailure(options)
     console.warn(
       `[template-webhook] ${kind} for unknown template ${where} — ${rows.length === 0 ? 'no' : rows.length} whatsapp_config rows match that WABA id; not creating a stub. Run "Sync from Meta" for the owning account.`,
     )
@@ -332,6 +348,7 @@ async function createStubForUnknownTemplate(p: StubParams): Promise<void> {
   }
 
   const config = rows[0]
+  if (options.expectedAccountId && config.account_id !== options.expectedAccountId) persistenceFailure(options)
   // account_id is tenancy; user_id is the NOT NULL audit FK — the
   // config owner, same convention the webhook uses for inbound writes.
   // `category` and `status` fall back to their column defaults unless
@@ -358,6 +375,7 @@ async function createStubForUnknownTemplate(p: StubParams): Promise<void> {
   }
 
   if ((insertError as { code?: string }).code !== PG_UNIQUE_VIOLATION) {
+    persistenceFailure(options)
     console.error(
       `[template-webhook] ${kind} for unknown template ${where} — stub insert failed:`,
       insertError.message,
@@ -372,6 +390,7 @@ async function createStubForUnknownTemplate(p: StubParams): Promise<void> {
   // sync and is logged as such.
   const { data, error } = await p.retryUpdate()
   if (error) {
+    persistenceFailure(options)
     console.error(
       `[template-webhook] ${kind} for unknown template ${where} — retry after unique violation failed:`,
       error.message,
@@ -379,6 +398,7 @@ async function createStubForUnknownTemplate(p: StubParams): Promise<void> {
     return
   }
   if (!data || data.length === 0) {
+    persistenceFailure(options)
     console.warn(
       `[template-webhook] ${kind} for unknown template ${where} — a local row with the same name/language exists but is not linked to this meta_template_id; run "Sync from Meta" to link it.`,
     )

@@ -28,7 +28,8 @@ function failureMessage(failure: RecipientStatusFailure): string {
 
 export async function applyBroadcastRecipientStatus(
   db: SupabaseClient,
-  event: RecipientStatusEvent
+  event: RecipientStatusEvent,
+  expectedAccountId?: string
 ): Promise<RecipientStatusOutcome> {
   if (!isRecipientStatus(event.status)) return 'skipped';
   const predecessors = allowedPredecessors(event.status);
@@ -40,15 +41,26 @@ export async function applyBroadcastRecipientStatus(
   if (event.status === 'read') update.read_at = event.occurredAt;
   if (event.failure) update.error_message = failureMessage(event.failure);
 
-  const { data, error } = await db
-    .from('broadcast_recipients')
-    .update(update)
-    .eq('whatsapp_message_id', event.whatsappMessageId)
-    .in('status', predecessors)
-    .select('id');
+  // Durable webhook events carry a verified account. Resolve the recipient
+  // through its owning broadcast before updating, not by global wamid alone.
+  let recipientIds: string[] | undefined;
+  if (expectedAccountId) {
+    const { data: matches, error: lookupError } = await db
+      .from('broadcast_recipients')
+      .select('id,broadcasts!inner(account_id)')
+      .eq('whatsapp_message_id', event.whatsappMessageId)
+      .eq('broadcasts.account_id', expectedAccountId);
+    if (lookupError) return 'error';
+    recipientIds = (matches ?? []).map(row => row.id);
+    if (!recipientIds.length) return 'skipped';
+  }
+  let query = db.from('broadcast_recipients').update(update)
+    .eq('whatsapp_message_id', event.whatsappMessageId);
+  if (recipientIds) query = query.in('id', recipientIds);
+  const { data, error } = await query.in('status', predecessors).select('id');
 
   if (error) {
-    console.error('Error updating broadcast recipient status:', error);
+    if (!expectedAccountId) console.error('Error updating broadcast recipient status:', error);
     return 'error';
   }
   return data && data.length > 0 ? 'updated' : 'skipped';

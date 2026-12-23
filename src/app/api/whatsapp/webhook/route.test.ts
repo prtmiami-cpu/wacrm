@@ -20,6 +20,9 @@ const h = vi.hoisted(() => ({
     upsertCalls: [] as { row: Record<string, unknown>; options: unknown }[],
     rpcCalls: [] as { name: string; args: Record<string, unknown> }[],
     afterCallbacks: [] as (() => Promise<void> | void)[],
+    persistedMeta: [] as { body: unknown; receivedAt: number }[],
+    persistedCount: 0,
+    persistFailure: false,
     automationStarted: 0,
     automationCompleted: 0,
     /** whatsapp_config.mirror_inbound_media for the matched row (#466). */
@@ -43,6 +46,7 @@ const h = vi.hoisted(() => ({
     configUpdates: [] as { patch: Record<string, unknown>; filters: [string, string, unknown][] }[],
     /** broadcast_recipients row the status webhook targets. */
     broadcastRecipient: null as { id: string; status: string } | null,
+    broadcastStatusPersistenceFailure: false,
     /** Patches applied to that broadcast_recipients row. */
     recipientUpdates: [] as Record<string, unknown>[],
   },
@@ -54,6 +58,28 @@ vi.mock('next/server', () => ({
   },
   NextResponse: {
     json: (body: unknown, init?: { status?: number }) => ({ body, init }),
+  },
+}))
+
+// Only the durable transport is substituted in these preexisting handler tests.
+// The actual queue RPCs and splitter are verified separately against PGlite
+// and the transport contract tests; all downstream handler assertions remain.
+vi.mock('@/lib/channels/meta-queue', async (original) => ({
+  ...(await original<typeof import('@/lib/channels/meta-queue')>()),
+  persistMetaWebhook: async (_db: unknown, _channel: unknown, body: unknown, receivedAt: number) => {
+    if (h.state.persistFailure) throw new Error('synthetic persistence failure')
+    h.state.persistedMeta.push({ body, receivedAt })
+    h.state.persistedCount++
+    return 1
+  },
+  drainMetaQueue: async (_db: unknown, handler: (event: unknown) => Promise<void>) => {
+    const next = h.state.persistedMeta.shift()
+    if (next) {
+      try {
+        await handler({ account_id: 'acc-1', channel: 'whatsapp', received_at: new Date(next.receivedAt).toISOString(), payload: { body: next.body } })
+      } catch { /* failures are represented by the separate queue state-machine tests */ }
+    }
+    return { completed: next ? 1 : 0, failed: 0, stale: 0 }
   },
 }))
 
@@ -126,31 +152,34 @@ vi.mock('@supabase/supabase-js', () => ({
           }
         case 'broadcast_recipients':
           return {
-            select: () => ({
+            select: (columns: string) => ({
               eq: () => ({
-                eq: () => ({
-                  order: () => ({
-                    limit: () =>
-                      Promise.resolve({ data: [], error: null }),
-                  }),
-                }),
+                eq: () => columns === 'id,broadcasts!inner(account_id)'
+                  ? Promise.resolve({ data: h.state.broadcastRecipient ? [{ id: h.state.broadcastRecipient.id }] : [], error: null })
+                  : { order: () => ({ limit: () => Promise.resolve({ data: [], error: null }) }) },
               }),
             }),
-            update: (patch: Record<string, unknown>) => ({
-              eq: () => ({
-                in: (_column: string, allowed: string[]) => ({
-                  select: () => {
-                    const row = h.state.broadcastRecipient
-                    const matches = !!row && allowed.includes(row.status)
-                    if (matches) h.state.recipientUpdates.push(patch)
-                    return Promise.resolve({
-                      data: matches ? [{ id: row!.id }] : [],
-                      error: null,
-                    })
-                  },
-                }),
-              }),
-            }),
+            update: (patch: Record<string, unknown>) => {
+              const filters: Record<string, string[]> = {}
+              const query = {
+                eq: () => query,
+                in: (column: string, allowed: string[]) => {
+                  filters[column] = allowed
+                  return query
+                },
+                select: () => {
+                  if (h.state.broadcastStatusPersistenceFailure) {
+                    return Promise.resolve({ data: null, error: { message: 'synthetic persistence failure' } })
+                  }
+                  const row = h.state.broadcastRecipient
+                  const matches = !!row && filters.status.includes(row.status) &&
+                    (!filters.id || filters.id.includes(row.id))
+                  if (matches) h.state.recipientUpdates.push(patch)
+                  return Promise.resolve({ data: matches ? [{ id: row!.id }] : [], error: null })
+                },
+              }
+              return query
+            },
           }
         case 'contacts':
           // Three chains land here, all from findOrCreateContact:
@@ -305,6 +334,8 @@ vi.mock('@/lib/whatsapp/message-status-sync', () => ({
 }))
 
 import { POST } from './route'
+import { processClaimedMetaEvent } from '@/lib/channels/meta-worker'
+import type { ClaimedMetaEvent } from '@/lib/channels/meta-queue'
 import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api'
 import { findExistingContact } from '@/lib/contacts/dedupe'
 import { handleTemplateWebhookChange } from '@/lib/whatsapp/template-webhook'
@@ -397,6 +428,9 @@ beforeEach(() => {
   h.state.upsertCalls = []
   h.state.rpcCalls = []
   h.state.afterCallbacks = []
+  h.state.persistedMeta = []
+  h.state.persistedCount = 0
+  h.state.persistFailure = false
   h.state.automationStarted = 0
   h.state.automationCompleted = 0
   h.state.mirrorInboundMedia = true
@@ -409,6 +443,7 @@ beforeEach(() => {
   h.state.configRegisteredAt = '2026-01-01T00:00:00.000Z'
   h.state.configUpdates = []
   h.state.broadcastRecipient = null
+  h.state.broadcastStatusPersistenceFailure = false
   h.state.recipientUpdates = []
   mockFindExistingContact.mockResolvedValue({
     id: 'contact-1',
@@ -437,6 +472,40 @@ beforeEach(() => {
         resolve()
       }, 0)
     })
+  })
+})
+
+describe('RF-KOM-002d-D19: WhatsApp inbound time at the ingestion boundary', () => {
+  const received = Date.parse('2026-12-22T12:00:00Z')
+  const iso = new Date(received).toISOString()
+
+  it.each([
+    [String(received / 1000 - 60), 'valid', 'provider', new Date(received - 60_000).toISOString()],
+    [undefined, 'absent', 'server', iso],
+    ['1700000000xyz', 'invalid', 'provider', null],
+    [-1, 'invalid', 'provider', null],
+    [Number.MAX_SAFE_INTEGER, 'invalid', 'provider', null],
+    [Date.parse('2099-01-01T00:00:00Z') / 1000, 'invalid', 'provider', null],
+    [received / 1000 + 301, 'invalid', 'provider', null],
+    [null, 'invalid', 'provider', null],
+  ])('classifies %s without replacing an invalid occurrence with the worker clock', async (timestamp, status, source, occurredAt) => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(received)
+    try {
+      await POST(inboundRequest({ ...TEXT_MESSAGE, timestamp }))
+      // The post-response worker can run well beyond the grace period. The
+      // classification must still use the reception instant captured above.
+      now.mockReturnValue(received + 3600_000)
+      for (const cb of h.state.afterCallbacks) await cb()
+      expect(h.state.upsertCalls).toHaveLength(1)
+      expect(h.state.upsertCalls[0].row).toMatchObject({
+        created_at: occurredAt ?? iso,
+        inbound_time_status: status,
+        inbound_time_source: source,
+        inbound_occurred_at: occurredAt,
+      })
+    } finally {
+      now.mockRestore()
+    }
   })
 })
 
@@ -1063,6 +1132,7 @@ describe('template-lifecycle webhooks: WABA id is threaded to the handler (#534)
       value,
       wabaId: 'WABA-1',
     })
+    expect(mockHandle.mock.calls[0][2]).toEqual({ expectedAccountId: 'acc-1' })
     // A template event must not fall through to the messaging branch.
     expect(h.state.upsertCalls).toHaveLength(0)
   })
@@ -1282,6 +1352,7 @@ describe('status webhook: scoped to the receiving number', () => {
       expect.anything(),
       'acc-1',
       expect.objectContaining({ wamid: 'wamid.OUT1' }),
+      { strict: true },
     )
   })
 
@@ -1329,6 +1400,9 @@ describe('inbound webhook: first_inbound_message fires once', () => {
   it('claims the conversation atomically so a concurrent second message does not refire it', async () => {
     await runWebhook()
     h.state.afterCallbacks = []
+  h.state.persistedMeta = []
+  h.state.persistedCount = 0
+  h.state.persistFailure = false
     await runWebhook({ ...TEXT_MESSAGE, id: 'wamid.TEST2' })
 
     expect(h.state.firstInboundClaims).toBe(2)
@@ -1339,5 +1413,42 @@ describe('inbound webhook: first_inbound_message fires once', () => {
     h.state.messageUpsertResult = []
     await runWebhook()
     expect(h.state.firstInboundClaims).toBe(0)
+  })
+})
+
+describe('RF-KOM-002d-D12: durable webhook acceptance', () => {
+  it('accepts only after persistence and does not process before after()', async () => {
+    const res = await POST(inboundRequest())
+    expect(res).toMatchObject({ init: { status: 200 } })
+    expect(h.state.persistedCount).toBe(1)
+    expect(h.state.upsertCalls).toHaveLength(0)
+    await h.state.afterCallbacks[0]()
+    expect(h.state.upsertCalls).toHaveLength(1)
+  })
+  it('returns 503 without acknowledging or scheduling work on persistence failure', async () => {
+    h.state.persistFailure = true
+    const res = await POST(inboundRequest())
+    expect(res).toMatchObject({ init: { status: 503 } })
+    expect(h.state.persistedCount).toBe(0)
+    expect(h.state.afterCallbacks).toHaveLength(0)
+    expect(h.state.upsertCalls).toHaveLength(0)
+  })
+  it('RF-KOM-002d-D12: a failed broadcast mirror reaches the queue worker as failure', async () => {
+    h.state.broadcastRecipient = { id: 'rec-1', status: 'sent' }
+    h.state.broadcastStatusPersistenceFailure = true
+    const event = {
+      channel: 'whatsapp',
+      account_id: 'acc-1',
+      received_at: new Date().toISOString(),
+      payload: { body: { entry: [{ changes: [{ field: 'messages', value: {
+        metadata: { phone_number_id: 'pn-1' },
+        statuses: [{ id: 'wamid.OUT1', status: 'delivered', timestamp: '1700000100', recipient_id: '15551230000' }],
+      }}] }] }},
+    } as unknown as ClaimedMetaEvent
+    await expect(processClaimedMetaEvent({} as never, event)).rejects.toThrow('Broadcast recipient status persistence failed')
+    expect(h.state.recipientUpdates).toHaveLength(0)
+    h.state.broadcastStatusPersistenceFailure = false
+    await expect(processClaimedMetaEvent({} as never, event)).resolves.toBeUndefined()
+    expect(h.state.recipientUpdates).toEqual([expect.objectContaining({ status: 'delivered' })])
   })
 })

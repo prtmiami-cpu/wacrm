@@ -1196,7 +1196,13 @@ export function MessageThread({
         key={conversation.id}
         conversationId={conversation.id}
         resyncToken={resyncToken}
-        hasInbound={messages.some((m) => m.conversation_id === conversation.id && m.sender_type === "customer")}
+        inboundRevision={
+          // Delayed deliveries may appear in the middle of the loaded page.
+          messages
+          .filter((m) => m.conversation_id === conversation.id && m.sender_type === "customer")
+          .map((m) => m.id)
+          .sort()
+          .join("|")}
       />
 
       {/* Messages Area */}

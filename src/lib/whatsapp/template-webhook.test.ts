@@ -30,6 +30,7 @@ function makeSupabaseStub(
     table: string;
     update?: Record<string, unknown>;
     filter?: { column: string; value: unknown };
+    filters?: {column:string;value:unknown}[];
     insert?: Record<string, unknown>;
     select?: string;
   }[] = [];
@@ -67,26 +68,19 @@ function makeSupabaseStub(
             updateCount > 1 && opts.retrySelectResult
               ? opts.retrySelectResult
               : selectResult;
-          return {
+          const builder = {
             eq(column: string, value: unknown) {
+              entry.filters ??= [];
+              entry.filters.push({column,value});
               entry.filter = { column, value };
-              return {
-                select() {
-                  return Promise.resolve(result);
-                },
-                then(
-                  onFulfilled: (
-                    v: { error: { message: string } | null },
-                  ) => unknown,
-                ) {
-                  // Allow `await supabase.update().eq()` (no .select()).
-                  return Promise.resolve({ error: result.error }).then(
-                    onFulfilled,
-                  );
-                },
-              };
+              return builder;
+            },
+            select() { return Promise.resolve(result); },
+            then(onFulfilled: (v: {error: {message:string} | null})=>unknown) {
+              return Promise.resolve({error:result.error}).then(onFulfilled);
             },
           };
+          return builder;
         },
       };
     },
@@ -583,4 +577,22 @@ describe('handleTemplateWebhookChange — unknown field', () => {
     );
     expect(calls).toHaveLength(0);
   });
+});
+
+// RF-KOM-002d D12/D18 — persisted webhook worker, no false acknowledgement.
+it('durable template mode propagates a database write failure',async()=>{
+  const {stub}=makeSupabaseStub({data:null,error:{message:'synthetic database failure'}})
+  await expect(handleTemplateWebhookChange({field:'message_template_status_update',value:{message_template_id:'same-id',event:'APPROVED'}},stub,{expectedAccountId:'acc-a'})).rejects.toThrow('Template event persistence failed')
+})
+
+// Two tenants may have historical template identities after moves of a WABA.
+it('durable template mode restricts writes to the account verified by worker',async()=>{
+ const {stub,calls}=makeSupabaseStub();
+ await handleTemplateWebhookChange({field:'message_template_status_update',value:{message_template_id:'same-id',event:'APPROVED'}},stub,{expectedAccountId:'acc-a'});
+ expect(calls[0].filters).toEqual([{column:'meta_template_id',value:'same-id'},{column:'account_id',value:'acc-a'}]);
+});
+it('durable stub creation refuses a newly remapped WABA',async()=>{
+ const {stub,calls}=makeSupabaseStub({data:[],error:null},{configRows:[{account_id:'acc-b',user_id:'other-owner'}]});
+ await expect(handleTemplateWebhookChange({field:'message_template_status_update',wabaId:'waba',value:{message_template_id:'new',message_template_name:'new',event:'APPROVED'}},stub,{expectedAccountId:'acc-a'})).rejects.toThrow('Template event persistence failed');
+ expect(calls.some(call=>call.insert)).toBe(false);
 });

@@ -35,10 +35,13 @@ const wrap = (messaging: unknown[], id = 'BIZ'): InstagramWebhookBody => ({
   entry: [{ id, time: 1766145600000, messaging: messaging as NonNullable<InstagramWebhookBody['entry']>[number]['messaging'] }],
 })
 
+const received = Date.parse('2026-12-22T12:00:00Z')
+
 describe('parseInstagramWebhook', () => {
   it('extrai texto com remetente, conta e horário', () => {
     const out = parseInstagramWebhook(
       wrap([{ sender: { id: 'U1' }, recipient: { id: 'BIZ' }, timestamp: 1766145600000, message: { mid: 'm1', text: 'Oi!' } }]),
+      received,
     )
     expect(out).toEqual([
       {
@@ -49,6 +52,7 @@ describe('parseInstagramWebhook', () => {
         contentType: 'text',
         mediaUrl: null,
         receivedAt: new Date(1766145600000).toISOString(),
+        inboundTime: { status: 'valid', source: 'provider', occurredAt: new Date(1766145600000).toISOString() },
       },
     ])
   })
@@ -56,6 +60,7 @@ describe('parseInstagramWebhook', () => {
   it('imagem vira content_type image com o link', () => {
     const [m] = parseInstagramWebhook(
       wrap([{ sender: { id: 'U1' }, recipient: { id: 'BIZ' }, message: { mid: 'm2', attachments: [{ type: 'image', payload: { url: 'https://cdn/x.jpg' } }] } }]),
+      received,
     )
     expect(m).toMatchObject({ contentType: 'image', mediaUrl: 'https://cdn/x.jpg', text: null })
   })
@@ -63,6 +68,7 @@ describe('parseInstagramWebhook', () => {
   it('compartilhamento vira texto com o link', () => {
     const [m] = parseInstagramWebhook(
       wrap([{ sender: { id: 'U1' }, recipient: { id: 'BIZ' }, message: { mid: 'm3', attachments: { type: 'share', payload: { url: 'https://ig/p/1' } } } }]),
+      received,
     )
     expect(m).toMatchObject({ contentType: 'text', text: 'https://ig/p/1', mediaUrl: null })
   })
@@ -77,16 +83,36 @@ describe('parseInstagramWebhook', () => {
           { sender: { id: 'U1' }, recipient: { id: 'BIZ' }, message: { text: 'sem mid' } },
           { sender: { id: 'U1' }, recipient: { id: 'BIZ' }, read: { mid: 'x' } },
         ]),
+        received,
       ),
     ).toEqual([])
-    expect(parseInstagramWebhook({ object: 'page', entry: [] })).toEqual([])
-    expect(parseInstagramWebhook({} as never)).toEqual([])
+    expect(parseInstagramWebhook({ object: 'page', entry: [] }, received)).toEqual([])
+    expect(parseInstagramWebhook({} as never, received)).toEqual([])
   })
 
   it('mensagem não suportada fica registrada com aviso', () => {
     const [m] = parseInstagramWebhook(
       wrap([{ sender: { id: 'U1' }, recipient: { id: 'BIZ' }, message: { mid: 'u', is_unsupported: true } }]),
+      received,
     )
     expect(m.text).toMatch(/não suportada/)
   })
+
+  it('RF-KOM-002d-D19: timestamp ausente usa recepção original e não o horário do lote', () => {
+    const [m] = parseInstagramWebhook(wrap([
+      { sender: { id: 'U1' }, recipient: { id: 'BIZ' }, message: { mid: 'absent', text: 'Oi' } },
+    ]), received)
+    expect(m.inboundTime).toEqual({ status: 'absent', source: 'server', occurredAt: new Date(received).toISOString() })
+    expect(m.receivedAt).toBe(new Date(received).toISOString())
+  })
+
+  it.each(['1766145600000xyz', -1, null, Number.MAX_SAFE_INTEGER, received + 300_001, Date.parse('2099-01-01T00:00:00Z')])(
+    'RF-KOM-002d-D19: timestamp inválido %s não usa fallback para entry.time', (timestamp) => {
+      const [m] = parseInstagramWebhook(wrap([
+        { sender: { id: 'U1' }, recipient: { id: 'BIZ' }, timestamp, message: { mid: 'invalid', text: 'Oi' } },
+      ]), received)
+      expect(m.inboundTime).toMatchObject({ status: 'invalid', source: 'provider', occurredAt: null })
+      expect(m.receivedAt).toBe(new Date(received).toISOString())
+    },
+  )
 })

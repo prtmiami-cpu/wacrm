@@ -10,6 +10,7 @@ vi.mock('@/lib/webhooks/deliver', () => ({
 import { createFakeDb } from './test-db'
 import { findOrCreateInstagramContact, findOrCreateLeadContact } from './contacts'
 import { ingestInboundChannelMessage, previewText, resolveOwnerUserId } from './inbound'
+import { classifyInboundTime } from './inbound-time'
 
 beforeEach(() => {
   events.length = 0
@@ -17,6 +18,11 @@ beforeEach(() => {
 
 const A = 'acct-A'
 const B = 'acct-B'
+const serverReceivedAtMs = Date.parse('2026-12-22T12:00:00Z')
+const temporal = {
+  serverReceivedAtMs,
+  inboundTime: classifyInboundTime({ unit: 'milliseconds', serverReceivedAtMs }),
+}
 
 describe('ingestInboundChannelMessage', () => {
   it('abre a conversa no canal certo, grava a mensagem e conta como não lida', async () => {
@@ -26,6 +32,7 @@ describe('ingestInboundChannelMessage', () => {
       ownerUserId: 'u1',
       contactId: 'c1',
       channel: 'instagram',
+      ...temporal,
       externalMessageId: 'mid.1',
       text: 'Olá',
     })
@@ -43,6 +50,7 @@ describe('ingestInboundChannelMessage', () => {
       ownerUserId: 'u1',
       contactId: 'c1',
       channel: 'instagram' as const,
+      ...temporal,
       externalMessageId: 'mid.1',
       text: 'Olá',
     }
@@ -71,6 +79,29 @@ describe('ingestInboundChannelMessage', () => {
     expect(res?.conversationId).toBe('conv-wa')
     expect(db.tables.conversations).toHaveLength(1)
     expect(db.tables.conversations[0].status).toBe('open')
+  })
+
+  it('RF-KOM-002d-D19: preserva a classificação e fonte no RPC e não substitui ocorrência inválida', async () => {
+    const db = createFakeDb({ contacts: [{ id: 'c1', account_id: A, phone: '' }] })
+    const inboundTime = classifyInboundTime({ timestamp: 'bad', unit: 'milliseconds', serverReceivedAtMs })
+    await ingestInboundChannelMessage(db.client, {
+      ...temporal, inboundTime, accountId: A, ownerUserId: 'u1', contactId: 'c1',
+      channel: 'instagram', externalMessageId: 'mid.invalid', text: 'Oi',
+    })
+    expect(db.rpcCalls.find((call) => call.fn === 'ingest_chat_message')?.args.p_message).toMatchObject({
+      created_at: new Date(serverReceivedAtMs).toISOString(),
+      inbound_time_status: 'invalid', inbound_time_source: 'provider', inbound_occurred_at: null,
+    })
+  })
+
+  it('RF-KOM-002d-D12/D17: erro RPC interno rejeita, sem converter falha em replay', async () => {
+    const db = createFakeDb()
+    vi.spyOn(db.client, 'rpc').mockResolvedValueOnce({ data: null, error: { code: '40001', message: 'conflict' } } as never)
+    await expect(ingestInboundChannelMessage(db.client, {
+      ...temporal, accountId: A, ownerUserId: 'u1', contactId: 'c1', channel: 'instagram',
+      externalMessageId: 'mid.error', text: 'Oi',
+    })).rejects.toThrow('Channel inbound transaction failed')
+    expect(events).toHaveLength(0)
   })
 })
 
